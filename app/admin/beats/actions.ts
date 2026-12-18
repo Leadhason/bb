@@ -52,6 +52,7 @@ export async function updateBeat(
     key?: string;
     genre?: string;
     tags?: string[];
+    stemsUrl?: string | null;
     nonExclusiveEnabled?: boolean;
     nonExclusivePrice?: number;
     nonExclusiveCap?: number | null;
@@ -66,9 +67,18 @@ export async function updateBeat(
       data,
     });
 
+    revalidatePath("/");
     revalidatePath("/admin/beats");
-    revalidatePath("/admin/beats/[id]");
-    return { success: true, beat };
+    revalidatePath(`/admin/beats/${beatId}`);
+    return {
+      success: true,
+      beat: {
+        ...beat,
+        nonExclusivePrice: Number(beat.nonExclusivePrice),
+        exclusivePrice: Number(beat.exclusivePrice),
+        createdAt: beat.createdAt.toISOString(),
+      },
+    };
   } catch (error) {
     console.error("Error updating beat:", error);
     return { success: false, error: "Failed to update beat" };

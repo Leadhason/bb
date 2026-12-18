@@ -1002,6 +1002,7 @@ Sections:
 **1 — Files**
 - Watermarked MP3 upload zone: dashed border, `border-color: var(--border-strong)`, rounded lg. Drag-and-drop or click to browse. On upload: shows filename + filesize + remove button.
 - Clean WAV upload zone: same style. Label notes: "This file is private — only sent to paying customers."
+- Stems `.zip` upload zone (optional): same style. Accepts `.zip` archives. Label notes: "Optional private stems archive — delivered to Exclusive buyers only."
 - Cover art upload zone: smaller, square aspect ratio preview once uploaded.
 
 **2 — Metadata**

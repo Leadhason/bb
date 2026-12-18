@@ -5,6 +5,9 @@ import { updateBeat } from "../actions";
 import { useRouter } from "next/navigation";
 import { useStore } from "../../../../context/StoreContext";
 import Link from "next/link";
+import { FileArchive, Lock, X } from "lucide-react";
+import { isZipFile, uploadStorageFile } from "../../../../lib/supabase";
+
 interface SerializedBeat {
   id: string;
   title: string;
@@ -15,6 +18,7 @@ interface SerializedBeat {
   coverUrl: string;
   mp3Url: string;
   wavUrl: string;
+  stemsUrl?: string | null;
   nonExclusiveEnabled: boolean;
   nonExclusivePrice: number;
   nonExclusiveCap: number | null;
@@ -29,6 +33,8 @@ export default function BeatEditForm({ beat }: { beat: SerializedBeat }) {
   const router = useRouter();
   const { showToast } = useStore();
   const [isLoading, setIsLoading] = useState(false);
+  const [stemsFile, setStemsFile] = useState<File | null>(null);
+  const [currentStemsUrl, setCurrentStemsUrl] = useState<string | null>(beat.stemsUrl || null);
 
   const [formData, setFormData] = useState({
     title: beat.title,
@@ -69,17 +75,40 @@ export default function BeatEditForm({ beat }: { beat: SerializedBeat }) {
     }
   };
 
+  const handleStemsFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!isZipFile(file)) {
+      showToast("Please select a valid .zip archive for stems.", "error");
+      e.target.value = "";
+      return;
+    }
+    setStemsFile(file);
+  };
+
+  const handleRemoveStems = () => {
+    setStemsFile(null);
+    setCurrentStemsUrl(null);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
 
     try {
+      let nextStemsUrl = currentStemsUrl;
+      if (stemsFile) {
+        showToast("Uploading stems archive to Supabase...", "success");
+        nextStemsUrl = await uploadStorageFile("stems", stemsFile, false);
+      }
+
       const result = await updateBeat(beat.id, {
         title: formData.title,
         bpm: parseInt(formData.bpm, 10),
         key: formData.key,
         genre: formData.genre,
         tags: formData.tags.split(",").map((t) => t.trim()).filter(Boolean),
+        stemsUrl: nextStemsUrl,
         nonExclusiveEnabled: formData.isGiveaway || formData.nonExclusiveEnabled,
         nonExclusivePrice: formData.isGiveaway ? 0 : parseFloat(formData.nonExclusivePrice),
         nonExclusiveCap: formData.nonExclusiveCap ? parseInt(formData.nonExclusiveCap, 10) : null,
@@ -94,8 +123,9 @@ export default function BeatEditForm({ beat }: { beat: SerializedBeat }) {
       } else {
         showToast(result.error || "Failed to update beat", "error");
       }
-    } catch (error) {
-      showToast("An error occurred", "error");
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "An error occurred";
+      showToast(message, "error");
       console.error(error);
     } finally {
       setIsLoading(false);
@@ -196,6 +226,88 @@ export default function BeatEditForm({ beat }: { beat: SerializedBeat }) {
             placeholder="Dark, Aggressive, Melodic"
           />
         </div>
+      </div>
+
+      {/* Stems Archive */}
+      <div className="bg-bg-surface border border-border-default rounded-xl p-6 space-y-4">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <h2 className="font-syne font-semibold text-lg text-text-primary">Stems Archive (.ZIP)</h2>
+            <p className="font-syne text-xs text-text-muted mt-1">
+              Optional private stems archive delivered to Exclusive buyers only.
+            </p>
+          </div>
+          {(stemsFile || currentStemsUrl) && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] font-mono uppercase bg-badge-success-bg text-badge-success-text">
+              <Lock className="w-3 h-3" />
+              {stemsFile ? "New ZIP Staged" : "Stems Attached"}
+            </span>
+          )}
+        </div>
+
+        {stemsFile ? (
+          <div className="border border-border-strong rounded-lg p-4 bg-bg-elevated/30 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-md bg-bg-elevated border border-border-strong flex items-center justify-center flex-shrink-0">
+                <FileArchive className="w-4 h-4 text-text-primary" />
+              </div>
+              <div className="min-w-0">
+                <p className="font-syne text-sm font-medium text-text-primary truncate">{stemsFile.name}</p>
+                <p className="font-mono text-xs text-text-muted">{(stemsFile.size / (1024 * 1024)).toFixed(2)} MB</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleRemoveStems}
+              className="btn-icon text-text-muted hover:text-badge-danger-text"
+              title="Remove stems"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        ) : currentStemsUrl ? (
+          <div className="border border-border-strong rounded-lg p-4 bg-bg-elevated/30 flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-md bg-bg-elevated border border-border-strong flex items-center justify-center flex-shrink-0">
+                <FileArchive className="w-4 h-4 text-text-primary" />
+              </div>
+              <div className="min-w-0">
+                <p className="font-mono text-xs text-text-primary truncate">{currentStemsUrl.split("/").pop()}</p>
+                <p className="font-syne text-xs text-text-muted">Private stems file stored in Supabase</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <label className="btn-secondary py-1.5 px-3 text-xs cursor-pointer">
+                Replace ZIP
+                <input
+                  type="file"
+                  accept=".zip,application/zip,application/x-zip-compressed"
+                  onChange={handleStemsFileChange}
+                  className="hidden"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={handleRemoveStems}
+                className="btn-danger text-xs"
+              >
+                Remove
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="relative border border-dashed border-border-strong rounded-lg p-6 flex flex-col items-center justify-center hover:border-border-focus transition-colors cursor-pointer bg-bg-elevated/10">
+            <input
+              type="file"
+              accept=".zip,application/zip,application/x-zip-compressed"
+              onChange={handleStemsFileChange}
+              className="absolute inset-0 opacity-0 cursor-pointer z-10"
+            />
+            <FileArchive className="w-7 h-7 text-text-muted mb-2" />
+            <span className="font-syne text-xs text-text-secondary font-medium">Upload Stems .ZIP (Optional)</span>
+            <span className="font-mono text-[10px] text-text-muted mt-1 uppercase">ZIP archive only</span>
+          </div>
+        )}
       </div>
 
       {/* Licensing */}

@@ -21,18 +21,22 @@ export interface PaystackOrderMetadata {
 }
 
 export function parsePaystackMetadata(rawMetadata: unknown): PaystackOrderMetadata | null {
-  let metadata: any = rawMetadata;
-  if (typeof metadata === "string") {
+  let metadata: Record<string, unknown> | null = null;
+  if (typeof rawMetadata === "string") {
     try {
-      metadata = JSON.parse(metadata);
+      const parsed: unknown = JSON.parse(rawMetadata);
+      if (parsed && typeof parsed === "object") {
+        metadata = parsed as Record<string, unknown>;
+      }
     } catch {
       return null;
     }
+  } else if (rawMetadata && typeof rawMetadata === "object") {
+    metadata = rawMetadata as Record<string, unknown>;
   }
 
   if (
     !metadata ||
-    typeof metadata !== "object" ||
     typeof metadata.email !== "string" ||
     typeof metadata.name !== "string" ||
     !Array.isArray(metadata.items) ||
@@ -41,7 +45,16 @@ export function parsePaystackMetadata(rawMetadata: unknown): PaystackOrderMetada
     return null;
   }
 
-  return metadata as PaystackOrderMetadata;
+  return metadata as unknown as PaystackOrderMetadata;
+}
+
+function isPrismaUniqueError(err: unknown): boolean {
+  return (
+    typeof err === "object" &&
+    err !== null &&
+    "code" in err &&
+    (err as { code?: unknown }).code === "P2002"
+  );
 }
 
 export function getAppUrl(headers: Headers): string {
@@ -77,8 +90,8 @@ export async function fulfillPaystackOrder(params: {
       customer = await prisma.customer.create({
         data: { email, name },
       });
-    } catch (err: any) {
-      if (err?.code === "P2002") {
+    } catch (err: unknown) {
+      if (isPrismaUniqueError(err)) {
         customer = await prisma.customer.findUnique({ where: { email } });
       } else {
         throw err;
@@ -153,8 +166,8 @@ export async function fulfillPaystackOrder(params: {
           },
         });
         break;
-      } catch (err: any) {
-        if (err?.code === "P2002") {
+      } catch (err: unknown) {
+        if (isPrismaUniqueError(err)) {
           const racedOrder = await prisma.order.findUnique({
             where: { paystackReference: paystackItemRef },
             include: { beat: true },
@@ -208,6 +221,10 @@ export async function fulfillPaystackOrder(params: {
       try {
         for (const order of createdOrders) {
           const downloadUrl = `${appUrl}/api/orders/${order.reference}/download`;
+          const stemsDownloadUrl =
+            order.licenseType === "EXCLUSIVE" && order.beat.stemsUrl
+              ? `${appUrl}/api/orders/${order.reference}/download?file=stems`
+              : null;
           const licenseText = order.licenseType === "EXCLUSIVE" ? "Exclusive" : "Non-Exclusive";
           const formattedDate = new Date(order.createdAt).toLocaleDateString("en-US", {
             year: "numeric",
@@ -232,6 +249,11 @@ export async function fulfillPaystackOrder(params: {
                     <a href="${downloadUrl}" style="background:#ffffff;color:#000000;padding:12px 24px;border-radius:4px;font-weight:600;text-decoration:none;display:inline-block;font-size:14px;">
                       Download ${order.beat.title} (WAV)
                     </a>
+                    ${
+                      stemsDownloadUrl
+                        ? `<div style="margin-top:12px;"><a href="${stemsDownloadUrl}" style="background:transparent;color:#ffffff;border:1px solid #2a2a2a;padding:10px 20px;border-radius:4px;font-weight:600;text-decoration:none;display:inline-block;font-size:13px;">Download Stems (ZIP)</a></div>`
+                        : ""
+                    }
                   </div>
                   <p style="font-family:'DM Mono',monospace;font-size:11px;color:#444444;margin:0 0 24px;">
                     Link expires in 48 hours · 3 downloads available

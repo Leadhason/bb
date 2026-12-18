@@ -5,6 +5,7 @@ import { useStore } from "../../context/StoreContext";
 import { useUser, SignOutButton } from "@clerk/nextjs";
 import { 
   Download, 
+  FileArchive,
   Disc, 
   User, 
   Settings, 
@@ -23,6 +24,7 @@ interface PurchasedBeat {
   purchaseDate: string;
   coverColor: string;
   orderRef: string;
+  hasStems?: boolean;
 }
 
 export default function Dashboard() {
@@ -104,13 +106,14 @@ export default function Dashboard() {
   }
 
   // Handle re-download from database
-  const handleReDownload = (beat: PurchasedBeat) => {
-    setDownloadingId(beat.id);
-    showToast(`Generating signed URL for: ${beat.title}...`, "neutral");
+  const handleReDownload = (beat: PurchasedBeat, fileType: "wav" | "stems" = "wav") => {
+    const key = `${beat.id}:${fileType}`;
+    setDownloadingId(key);
+    showToast(`Generating signed URL for: ${beat.title} (${fileType === "stems" ? "Stems ZIP" : "WAV"})...`, "neutral");
 
     try {
-      // Direct browser to private download endpoint
-      window.location.href = `/api/orders/${beat.orderRef}/download`;
+      const query = fileType === "stems" ? "?file=stems" : "";
+      window.location.href = `/api/orders/${beat.orderRef}/download${query}`;
 
       // Refresh list to update attempts count
       setTimeout(async () => {
@@ -124,7 +127,10 @@ export default function Dashboard() {
           console.error(e);
         }
         setDownloadingId(null);
-        showToast(`WAV master download initiated!`, "success");
+        showToast(
+          fileType === "stems" ? "Stems archive download initiated!" : "WAV master download initiated!",
+          "success"
+        );
       }, 3000);
     } catch (e) {
       console.error(e);
@@ -192,13 +198,13 @@ export default function Dashboard() {
               </div>
 
               {/* Action downloads */}
-              <div className="flex items-center gap-2 ml-15 sm:ml-0">
+              <div className="flex items-center gap-2 ml-15 sm:ml-0 flex-wrap">
                 <button
-                  onClick={() => handleReDownload(purch)}
+                  onClick={() => handleReDownload(purch, "wav")}
                   disabled={downloadingId !== null}
                   className="btn-secondary h-9 px-4 text-[11px] uppercase font-syne font-medium flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {downloadingId === purch.id ? (
+                  {downloadingId === `${purch.id}:wav` ? (
                     <>
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       Downloading...
@@ -210,6 +216,26 @@ export default function Dashboard() {
                     </>
                   )}
                 </button>
+
+                {purch.hasStems && (
+                  <button
+                    onClick={() => handleReDownload(purch, "stems")}
+                    disabled={downloadingId !== null}
+                    className="btn-secondary h-9 px-4 text-[11px] uppercase font-syne font-medium flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {downloadingId === `${purch.id}:stems` ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        Downloading...
+                      </>
+                    ) : (
+                      <>
+                        <FileArchive className="w-3.5 h-3.5" />
+                        Stems ZIP
+                      </>
+                    )}
+                  </button>
+                )}
               </div>
             </div>
           ))

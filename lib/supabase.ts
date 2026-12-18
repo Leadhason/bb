@@ -16,3 +16,50 @@ export const supabaseAdmin = supabaseServiceKey
       },
     })
   : null;
+
+const ZIP_MIME_TYPES = new Set([
+  "application/zip",
+  "application/x-zip-compressed",
+  "multipart/x-zip",
+]);
+
+export function isZipFile(file: File): boolean {
+  const hasZipExtension = file.name.toLowerCase().endsWith(".zip");
+  if (!hasZipExtension) return false;
+  // Some browsers/OSes report an empty type or application/octet-stream for .zip files
+  return !file.type || ZIP_MIME_TYPES.has(file.type) || file.type === "application/octet-stream";
+}
+
+export async function uploadStorageFile(
+  bucket: string,
+  file: File,
+  isPublic: boolean
+): Promise<string> {
+  const safeName = file.name.replace(/[^a-zA-Z0-9.-]/g, "");
+  const path = `${Date.now()}-${safeName}`;
+  const { error } = await supabase.storage.from(bucket).upload(path, file);
+  if (error) {
+    throw new Error(`${bucket} upload failed: ${error.message}`);
+  }
+  if (!isPublic) {
+    return path;
+  }
+  const {
+    data: { publicUrl },
+  } = supabase.storage.from(bucket).getPublicUrl(path);
+  return publicUrl;
+}
+
+export function extractStorageKey(urlOrPath: string, bucket: string): string {
+  let fileKey = urlOrPath;
+  const marker = `/${bucket}/`;
+  if (fileKey.includes(marker)) {
+    fileKey = fileKey.split(marker).pop() || fileKey;
+  } else if (fileKey.includes("/")) {
+    fileKey = fileKey.split("/").pop() || fileKey;
+  }
+  if (fileKey.includes("?")) {
+    fileKey = fileKey.split("?")[0];
+  }
+  return fileKey;
+}

@@ -63,6 +63,10 @@ export async function POST(req: NextRequest) {
       const protocol = req.headers.get("x-forwarded-proto") || "http";
       const appUrl = process.env.NEXT_PUBLIC_APP_URL || `${protocol}://${host}`;
       const downloadUrl = `${appUrl}/api/orders/${order.reference}/download`;
+      const stemsDownloadUrl =
+        order.licenseType === "EXCLUSIVE" && order.beat.stemsUrl
+          ? `${appUrl}/api/orders/${order.reference}/download?file=stems`
+          : null;
       const remainingAttempts = 3 - order.downloadAttempts;
       const licenseText = order.licenseType === "EXCLUSIVE" ? "Exclusive" : "Non-Exclusive";
 
@@ -83,6 +87,11 @@ export async function POST(req: NextRequest) {
                   <a href="${downloadUrl}" style="background:#ffffff;color:#000000;padding:12px 24px;border-radius:4px;font-weight:600;text-decoration:none;display:inline-block;font-size:14px;">
                     Download ${order.beat.title} (WAV)
                   </a>
+                  ${
+                    stemsDownloadUrl
+                      ? `<div style="margin-top:12px;"><a href="${stemsDownloadUrl}" style="background:transparent;color:#ffffff;border:1px solid #2a2a2a;padding:10px 20px;border-radius:4px;font-weight:600;text-decoration:none;display:inline-block;font-size:13px;">Download Stems (ZIP)</a></div>`
+                      : ""
+                  }
                 </div>
                 <p style="font-family:'DM Mono',monospace;font-size:11px;color:#444444;margin:0 0 24px;">
                   Your previous download count carries over. You have <strong>${remainingAttempts}</strong> downloads remaining.

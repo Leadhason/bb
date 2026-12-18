@@ -123,8 +123,10 @@ Each beat can be listed under one, two, or all three license types. The producer
 
 ### 4.4 Download & File Delivery
 
-#### WAV File (Purchased)
-- Stored in Supabase Storage as a private (non-public) object
+#### WAV File & Stems (Purchased)
+- Clean WAV is stored in Supabase Storage (`clean-wavs` bucket) as a private (non-public) object
+- Optional Stems `.zip` is stored in Supabase Storage (`stems` bucket) as a private (non-public) object
+- Exclusive buyers receive signed URLs for both the clean WAV and stems `.zip` (when stems are uploaded); Non-Exclusive buyers receive the clean WAV only
 - Delivered via a signed URL generated server-side after payment confirmation
 - Signed URL constraints: **48-hour expiry**, **maximum 3 download attempts**
 - Download attempt count is tracked in the database per order
@@ -184,8 +186,8 @@ All promotions are off by default. The producer activates them from the admin da
 Access restricted to the producer only via Clerk authentication.
 
 #### Beat Management
-- Upload a new beat (cover art, watermarked MP3, clean WAV, metadata)
-- Edit beat details (title, BPM, key, genre, tags, artwork)
+- Upload a new beat (cover art, watermarked MP3, clean WAV, optional stems `.zip`, metadata)
+- Edit beat details (title, BPM, key, genre, tags, artwork, stems `.zip`)
 - Configure licensing: enable/disable license types, set prices, set non-exclusive sales cap
 - Unpublish / republish a beat (hide from storefront without deleting)
 - Delete a beat
@@ -235,6 +237,7 @@ Access restricted to the producer only via Clerk authentication.
 | coverUrl | String | Supabase Storage URL |
 | mp3Url | String | Watermarked MP3 — public |
 | wavUrl | String | Clean WAV — private |
+| stemsUrl | String | Optional stems `.zip` — private (Exclusive buyers only) |
 | nonExclusiveEnabled | Boolean | |
 | nonExclusivePrice | Decimal | USD |
 | nonExclusiveCap | Integer | Nullable — null means no cap |

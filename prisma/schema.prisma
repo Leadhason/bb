@@ -18,6 +18,7 @@ model Beat {
   coverUrl            String
   mp3Url              String
   wavUrl              String
+  stemsUrl            String?
   nonExclusiveEnabled Boolean  @default(true)
   nonExclusivePrice   Decimal
   nonExclusiveCap     Int?

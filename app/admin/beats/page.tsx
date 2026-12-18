@@ -110,6 +110,11 @@ export default async function BeatsPage() {
                             {beat.exclusiveSold ? "EXC SOLD" : `EXC $${beat.exclusivePrice.toString()}`}
                           </span>
                         )}
+                        {beat.stemsUrl && (
+                          <span className="px-2 py-1 rounded text-xs font-mono bg-badge-neutral-bg text-badge-neutral-text">
+                            STEMS
+                          </span>
+                        )}
                       </div>
                     </td>
                     <td className="px-6 py-4">

@@ -75,6 +75,7 @@ export async function GET(req: NextRequest) {
         purchaseDate: formattedDate,
         coverColor: "from-zinc-900 to-black border-zinc-800",
         orderRef: order.reference,
+        hasStems: order.licenseType === "EXCLUSIVE" && Boolean(order.beat.stemsUrl),
         downloadAttempts: order.downloadAttempts,
         linkExpiresAt: order.linkExpiresAt,
       };

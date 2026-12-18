@@ -12,6 +12,7 @@ interface UploadBeatInput {
   coverUrl: string;
   mp3Url: string;
   wavUrl: string;
+  stemsUrl?: string | null;
   nonExclusiveEnabled: boolean;
   nonExclusivePrice: number;
   nonExclusiveCap: number | null;
@@ -31,6 +32,7 @@ export async function uploadBeatAction(data: UploadBeatInput) {
       coverUrl,
       mp3Url,
       wavUrl,
+      stemsUrl,
       nonExclusiveEnabled,
       nonExclusivePrice,
       nonExclusiveCap,
@@ -50,6 +52,7 @@ export async function uploadBeatAction(data: UploadBeatInput) {
         coverUrl,
         mp3Url,
         wavUrl,
+        stemsUrl: stemsUrl || null,
         nonExclusiveEnabled,
         nonExclusivePrice,
         nonExclusiveCap,

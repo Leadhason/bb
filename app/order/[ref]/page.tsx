@@ -109,11 +109,20 @@ export default async function OrderPage(props: PageProps) {
         </div>
 
         {/* Download Action Section */}
-        <div className="w-full mb-6 flex flex-col items-center">
+        <div className="w-full mb-6 flex flex-col items-center gap-2.5">
           <DownloadButtonClient 
             orderRef={order.reference} 
-            isEnabled={canDownload} 
+            isEnabled={canDownload}
+            fileType="wav"
           />
+
+          {order.licenseType === "EXCLUSIVE" && order.beat.stemsUrl && (
+            <DownloadButtonClient
+              orderRef={order.reference}
+              isEnabled={canDownload}
+              fileType="stems"
+            />
+          )}
 
           <div className="flex justify-between w-full max-w-[360px] mt-3 font-mono text-[11px] text-text-muted">
             <span className="flex items-center gap-1">

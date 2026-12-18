@@ -3,9 +3,9 @@
 import React, { useState, useEffect, useRef } from "react";
 import { uploadBeatAction } from "./actions";
 import { useStore } from "../../../../context/StoreContext";
-import { Upload, Image as ImageIcon, Music, Lock, FileAudio, X } from "lucide-react";
+import { Upload, Image as ImageIcon, Music, Lock, FileAudio, FileArchive, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { supabase } from "../../../../lib/supabase";
+import { isZipFile, uploadStorageFile } from "../../../../lib/supabase";
 
 export default function BeatUploadForm() {
   const { showToast } = useStore();
@@ -34,10 +34,12 @@ export default function BeatUploadForm() {
     cover: File | null;
     mp3: File | null;
     wav: File | null;
+    stems: File | null;
   }>({
     cover: null,
     mp3: null,
-    wav: null
+    wav: null,
+    stems: null
   });
 
   const [previews, setPreviews] = useState<{
@@ -88,25 +90,36 @@ export default function BeatUploadForm() {
     const fileList = e.target.files;
     if (fileList && fileList.length > 0) {
       const file = fileList[0];
-      setFiles(prev => ({ ...prev, [type]: file }));
 
-      if (previews[type]) {
-        URL.revokeObjectURL(previews[type]!);
+      if (type === "stems" && !isZipFile(file)) {
+        showToast("Please select a valid .zip archive for stems.", "error");
+        e.target.value = "";
+        return;
       }
 
-      setPreviews(prev => ({
-        ...prev,
-        [type]: URL.createObjectURL(file)
-      }));
+      setFiles(prev => ({ ...prev, [type]: file }));
+
+      if (type !== "stems") {
+        if (previews[type]) {
+          URL.revokeObjectURL(previews[type]!);
+        }
+
+        setPreviews(prev => ({
+          ...prev,
+          [type]: URL.createObjectURL(file)
+        }));
+      }
     }
   };
 
   const handleRemoveFile = (type: keyof typeof files) => {
     setFiles(prev => ({ ...prev, [type]: null }));
-    if (previews[type]) {
-      URL.revokeObjectURL(previews[type]!);
+    if (type !== "stems") {
+      if (previews[type]) {
+        URL.revokeObjectURL(previews[type]!);
+      }
+      setPreviews(prev => ({ ...prev, [type]: null }));
     }
-    setPreviews(prev => ({ ...prev, [type]: null }));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -121,22 +134,18 @@ export default function BeatUploadForm() {
       showToast("Uploading files to Supabase...", "success");
 
       // 1. Upload Cover Art
-      const coverPath = `${Date.now()}-${files.cover.name.replace(/[^a-zA-Z0-9.-]/g, "")}`;
-      const { error: coverError } = await supabase.storage.from("covers").upload(coverPath, files.cover);
-      if (coverError) throw new Error(`Cover upload failed: ${coverError.message}`);
-      const { data: { publicUrl: coverUrl } } = supabase.storage.from("covers").getPublicUrl(coverPath);
+      const coverUrl = await uploadStorageFile("covers", files.cover, true);
 
       // 2. Upload Watermarked MP3
-      const mp3Path = `${Date.now()}-${files.mp3.name.replace(/[^a-zA-Z0-9.-]/g, "")}`;
-      const { error: mp3Error } = await supabase.storage.from("watermarked-mp3s").upload(mp3Path, files.mp3);
-      if (mp3Error) throw new Error(`MP3 upload failed: ${mp3Error.message}`);
-      const { data: { publicUrl: mp3Url } } = supabase.storage.from("watermarked-mp3s").getPublicUrl(mp3Path);
+      const mp3Url = await uploadStorageFile("watermarked-mp3s", files.mp3, true);
 
       // 3. Upload Clean WAV (Private)
-      const wavPath = `${Date.now()}-${files.wav.name.replace(/[^a-zA-Z0-9.-]/g, "")}`;
-      const { error: wavError } = await supabase.storage.from("clean-wavs").upload(wavPath, files.wav);
-      if (wavError) throw new Error(`WAV upload failed: ${wavError.message}`);
-      const wavUrl = wavPath; // We store the internal path because we generate signed URLs later
+      const wavUrl = await uploadStorageFile("clean-wavs", files.wav, false);
+
+      // 4. Upload Optional Stems ZIP (Private)
+      const stemsUrl = files.stems
+        ? await uploadStorageFile("stems", files.stems, false)
+        : null;
 
       const tagsArray = formData.tags
         ? formData.tags.split(",").map((tag: string) => tag.trim()).filter(Boolean)
@@ -153,6 +162,7 @@ export default function BeatUploadForm() {
         coverUrl,
         mp3Url,
         wavUrl,
+        stemsUrl,
         nonExclusiveEnabled: isGiveaway ? true : toggles.nonExclusiveEnabled,
         nonExclusivePrice: isGiveaway ? 0 : parseFloat(formData.nonExclusivePrice) || 0,
         nonExclusiveCap: (!isGiveaway && formData.nonExclusiveCap) ? parseInt(formData.nonExclusiveCap, 10) : null,
@@ -183,7 +193,7 @@ export default function BeatUploadForm() {
       {/* File Uploads */}
       <div className="space-y-4">
         <h2 className="font-syne font-semibold text-lg border-b border-border-subtle pb-2">Files</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
           
           {/* Cover Art Slot */}
           <div className="space-y-2">
@@ -210,7 +220,7 @@ export default function BeatUploadForm() {
 
           {/* Watermarked MP3 Slot */}
           <div className="space-y-2">
-            <label className="font-mono text-xs uppercase tracking-wider text-text-muted block">Watermarked MP3 Preview *</label>
+            <label className="font-mono text-xs uppercase tracking-wider text-text-muted block">MP3 Preview *</label>
             {!files.mp3 ? (
               <div className="relative border border-dashed border-border-strong rounded-xl flex flex-col items-center justify-center p-6 aspect-square hover:border-border-focus transition-all group cursor-pointer bg-bg-elevated/10">
                 <input type="file" accept="audio/mpeg" onChange={(e) => handleFileChange(e, "mp3")} className="absolute inset-0 opacity-0 cursor-pointer z-10" required />
@@ -245,7 +255,7 @@ export default function BeatUploadForm() {
 
           {/* Clean WAV Slot */}
           <div className="space-y-2">
-            <label className="font-mono text-xs uppercase tracking-wider text-text-muted block">Clean WAV (Private) *</label>
+            <label className="font-mono text-xs uppercase tracking-wider text-text-muted block">Clean WAV *</label>
             {!files.wav ? (
               <div className="relative border border-dashed border-border-strong rounded-xl flex flex-col items-center justify-center p-6 aspect-square hover:border-border-focus transition-all group cursor-pointer bg-bg-elevated/10">
                 <input type="file" accept="audio/wav" onChange={(e) => handleFileChange(e, "wav")} className="absolute inset-0 opacity-0 cursor-pointer z-10" required />
@@ -270,6 +280,41 @@ export default function BeatUploadForm() {
                   </button>
                 </div>
                 
+                <div className="mt-auto flex items-center gap-2 bg-badge-success-bg/10 border border-badge-success-text/20 rounded-lg px-3 py-2 text-badge-success-text">
+                  <Lock className="w-3.5 h-3.5" />
+                  <span className="font-syne text-[10px] uppercase font-bold tracking-wider">Private Staged</span>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Stems ZIP Slot (Optional) */}
+          <div className="space-y-2">
+            <label className="font-mono text-xs uppercase tracking-wider text-text-muted block">Stems (Optional)</label>
+            {!files.stems ? (
+              <div className="relative border border-dashed border-border-strong rounded-xl flex flex-col items-center justify-center p-6 aspect-square hover:border-border-focus transition-all group cursor-pointer bg-bg-elevated/10">
+                <input type="file" accept=".zip,application/zip,application/x-zip-compressed" onChange={(e) => handleFileChange(e, "stems")} className="absolute inset-0 opacity-0 cursor-pointer z-10" />
+                <FileArchive className="w-8 h-8 text-text-muted group-hover:text-text-secondary transition-colors mb-2" />
+                <span className="font-syne text-xs text-text-secondary font-medium">Select Stems ZIP</span>
+                <span className="font-mono text-[9px] text-text-muted mt-1 uppercase text-center">Exclusive buyers only</span>
+              </div>
+            ) : (
+              <div className="border border-border-strong rounded-xl p-5 bg-bg-elevated/20 flex flex-col justify-between aspect-square">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 bg-bg-elevated border border-border-strong rounded-lg flex items-center justify-center flex-shrink-0">
+                      <FileArchive className="w-5 h-5 text-text-primary" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-syne text-xs font-semibold text-text-primary truncate">{files.stems.name}</p>
+                      <p className="font-mono text-[10px] text-text-muted mt-0.5">{(files.stems.size / (1024 * 1024)).toFixed(2)} MB</p>
+                    </div>
+                  </div>
+                  <button type="button" onClick={() => handleRemoveFile("stems")} className="btn-icon !w-7 !h-7 text-text-muted hover:text-badge-danger-text hover:border-badge-danger-text/20 transition-colors" title="Remove File">
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
                 <div className="mt-auto flex items-center gap-2 bg-badge-success-bg/10 border border-badge-success-text/20 rounded-lg px-3 py-2 text-badge-success-text">
                   <Lock className="w-3.5 h-3.5" />
                   <span className="font-syne text-[10px] uppercase font-bold tracking-wider">Private Staged</span>
