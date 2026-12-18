@@ -23,14 +23,20 @@ function CallbackContent() {
       return;
     }
 
+    let isCancelled = false;
     let pollCount = 0;
     const maxPolls = 15; // Poll for max 22.5 seconds (15 * 1.5s)
-    let timeoutId: NodeJS.Timeout;
+    let timeoutId: NodeJS.Timeout | undefined;
+    let redirectTimeoutId: NodeJS.Timeout | undefined;
 
     const checkOrder = async () => {
+      if (isCancelled) return;
+
       try {
-        const response = await fetch(`/api/orders/verify?reference=${reference}`);
+        const response = await fetch(`/api/orders/verify?reference=${encodeURIComponent(reference)}`);
         const data = await response.json();
+
+        if (isCancelled) return;
 
         if (response.ok && data.success && data.orderRef) {
           setStatus("success");
@@ -38,19 +44,24 @@ function CallbackContent() {
           clearCart();
           
           // Redirect after 1.5 seconds so user sees the success state
-          setTimeout(() => {
-            router.push(`/order/${data.orderRef}`);
+          redirectTimeoutId = setTimeout(() => {
+            if (!isCancelled) {
+              router.push(`/order/${data.orderRef}`);
+            }
           }, 1500);
+        } else if (data.failed) {
+          setStatus("error");
+          setErrorMsg(data.message || "Payment verification failed. Please contact support if you were charged.");
         } else {
           pollCount++;
           if (pollCount >= maxPolls) {
             setStatus("timeout");
           } else {
-            // Poll again
             timeoutId = setTimeout(checkOrder, 1500);
           }
         }
       } catch (err) {
+        if (isCancelled) return;
         console.error("Order validation polling error:", err);
         pollCount++;
         if (pollCount >= maxPolls) {
@@ -65,7 +76,9 @@ function CallbackContent() {
     checkOrder();
 
     return () => {
+      isCancelled = true;
       if (timeoutId) clearTimeout(timeoutId);
+      if (redirectTimeoutId) clearTimeout(redirectTimeoutId);
     };
   }, [reference, router]);
 
