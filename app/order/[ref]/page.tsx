@@ -116,11 +116,27 @@ export default async function OrderPage(props: PageProps) {
             fileType="wav"
           />
 
+          {order.beat.cleanMp3Url && (
+            <DownloadButtonClient
+              orderRef={order.reference}
+              isEnabled={canDownload}
+              fileType="mp3"
+            />
+          )}
+
           {order.licenseType === "EXCLUSIVE" && order.beat.stemsUrl && (
             <DownloadButtonClient
               orderRef={order.reference}
               isEnabled={canDownload}
               fileType="stems"
+            />
+          )}
+
+          {order.agreementUrl && (
+            <DownloadButtonClient
+              orderRef={order.reference}
+              isEnabled={true}
+              fileType="agreement"
             />
           )}
 

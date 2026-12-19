@@ -7,3 +7,6 @@ if (!resendApiKey) {
 }
 
 export const resend = resendApiKey ? new Resend(resendApiKey) : null;
+
+export const RESEND_FROM_EMAIL =
+  process.env.RESEND_FROM_EMAIL || "BlingsBeats <gyamficollins277@gmail.com>";

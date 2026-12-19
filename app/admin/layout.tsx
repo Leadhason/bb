@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Music, LayoutDashboard, ShoppingCart, Tag, Settings, Menu, X, ChevronLeft, ChevronRight, ExternalLink, Sun, Moon } from "lucide-react";
+import { Music, LayoutDashboard, ShoppingCart, Tag, Settings, Menu, X, ChevronLeft, ChevronRight, ExternalLink, Sun, Moon, FileText } from "lucide-react";
 import { UserButton } from "@clerk/nextjs";
 import { useStore } from "../../context/StoreContext";
 
@@ -32,6 +32,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     { name: "Dashboard", href: "/admin", icon: LayoutDashboard },
     { name: "Beats", href: "/admin/beats", icon: Music },
     { name: "Orders", href: "/admin/orders", icon: ShoppingCart },
+    { name: "Licenses", href: "/admin/licenses", icon: FileText },
     { name: "Promotions", href: "/admin/promotions", icon: Tag },
     { name: "Settings", href: "/admin/settings", icon: Settings },
   ];

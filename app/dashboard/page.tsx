@@ -6,6 +6,8 @@ import { useUser, SignOutButton } from "@clerk/nextjs";
 import { 
   Download, 
   FileArchive,
+  FileAudio,
+  FileText,
   Disc, 
   User, 
   Settings, 
@@ -24,7 +26,9 @@ interface PurchasedBeat {
   purchaseDate: string;
   coverColor: string;
   orderRef: string;
+  hasCleanMp3?: boolean;
   hasStems?: boolean;
+  hasAgreement?: boolean;
 }
 
 export default function Dashboard() {
@@ -106,13 +110,24 @@ export default function Dashboard() {
   }
 
   // Handle re-download from database
-  const handleReDownload = (beat: PurchasedBeat, fileType: "wav" | "stems" = "wav") => {
+  const handleReDownload = (
+    beat: PurchasedBeat,
+    fileType: "wav" | "mp3" | "stems" | "agreement" = "wav"
+  ) => {
     const key = `${beat.id}:${fileType}`;
     setDownloadingId(key);
-    showToast(`Generating signed URL for: ${beat.title} (${fileType === "stems" ? "Stems ZIP" : "WAV"})...`, "neutral");
+    const label =
+      fileType === "stems"
+        ? "Stems ZIP"
+        : fileType === "mp3"
+        ? "Clean MP3"
+        : fileType === "agreement"
+        ? "License Agreement PDF"
+        : "WAV";
+    showToast(`Generating signed URL for: ${beat.title} (${label})...`, "neutral");
 
     try {
-      const query = fileType === "stems" ? "?file=stems" : "";
+      const query = fileType === "wav" ? "" : `?file=${fileType}`;
       window.location.href = `/api/orders/${beat.orderRef}/download${query}`;
 
       // Refresh list to update attempts count
@@ -127,10 +142,7 @@ export default function Dashboard() {
           console.error(e);
         }
         setDownloadingId(null);
-        showToast(
-          fileType === "stems" ? "Stems archive download initiated!" : "WAV master download initiated!",
-          "success"
-        );
+        showToast(`${label} download initiated!`, "success");
       }, 3000);
     } catch (e) {
       console.error(e);
@@ -217,6 +229,26 @@ export default function Dashboard() {
                   )}
                 </button>
 
+                {purch.hasCleanMp3 && (
+                  <button
+                    onClick={() => handleReDownload(purch, "mp3")}
+                    disabled={downloadingId !== null}
+                    className="btn-secondary h-9 px-4 text-[11px] uppercase font-syne font-medium flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {downloadingId === `${purch.id}:mp3` ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        Downloading...
+                      </>
+                    ) : (
+                      <>
+                        <FileAudio className="w-3.5 h-3.5" />
+                        Clean MP3
+                      </>
+                    )}
+                  </button>
+                )}
+
                 {purch.hasStems && (
                   <button
                     onClick={() => handleReDownload(purch, "stems")}
@@ -232,6 +264,26 @@ export default function Dashboard() {
                       <>
                         <FileArchive className="w-3.5 h-3.5" />
                         Stems ZIP
+                      </>
+                    )}
+                  </button>
+                )}
+
+                {purch.hasAgreement && (
+                  <button
+                    onClick={() => handleReDownload(purch, "agreement")}
+                    disabled={downloadingId !== null}
+                    className="btn-secondary h-9 px-4 text-[11px] uppercase font-syne font-medium flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {downloadingId === `${purch.id}:agreement` ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        Opening...
+                      </>
+                    ) : (
+                      <>
+                        <FileText className="w-3.5 h-3.5" />
+                        Agreement PDF
                       </>
                     )}
                   </button>

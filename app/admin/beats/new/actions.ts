@@ -1,6 +1,7 @@
 "use server";
 
 import prisma from "../../../../lib/prisma";
+import { requireProducer } from "../../../../lib/auth";
 import { revalidatePath } from "next/cache";
 
 interface UploadBeatInput {
@@ -11,6 +12,7 @@ interface UploadBeatInput {
   tags: string[];
   coverUrl: string;
   mp3Url: string;
+  cleanMp3Url?: string | null;
   wavUrl: string;
   stemsUrl?: string | null;
   nonExclusiveEnabled: boolean;
@@ -22,6 +24,11 @@ interface UploadBeatInput {
 }
 
 export async function uploadBeatAction(data: UploadBeatInput) {
+  const authResult = await requireProducer();
+  if (!authResult.success) {
+    return { success: false, error: "Unauthorized" };
+  }
+
   try {
     const {
       title,
@@ -31,6 +38,7 @@ export async function uploadBeatAction(data: UploadBeatInput) {
       tags,
       coverUrl,
       mp3Url,
+      cleanMp3Url,
       wavUrl,
       stemsUrl,
       nonExclusiveEnabled,
@@ -51,6 +59,7 @@ export async function uploadBeatAction(data: UploadBeatInput) {
         tags,
         coverUrl,
         mp3Url,
+        cleanMp3Url: cleanMp3Url || null,
         wavUrl,
         stemsUrl: stemsUrl || null,
         nonExclusiveEnabled,

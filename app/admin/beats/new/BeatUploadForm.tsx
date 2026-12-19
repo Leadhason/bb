@@ -5,7 +5,7 @@ import { uploadBeatAction } from "./actions";
 import { useStore } from "../../../../context/StoreContext";
 import { Upload, Image as ImageIcon, Music, Lock, FileAudio, FileArchive, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { isZipFile, uploadStorageFile } from "../../../../lib/supabase";
+import { isMp3File, isZipFile, uploadStorageFile } from "../../../../lib/supabase";
 
 export default function BeatUploadForm() {
   const { showToast } = useStore();
@@ -33,11 +33,13 @@ export default function BeatUploadForm() {
   const [files, setFiles] = useState<{
     cover: File | null;
     mp3: File | null;
+    cleanMp3: File | null;
     wav: File | null;
     stems: File | null;
   }>({
     cover: null,
     mp3: null,
+    cleanMp3: null,
     wav: null,
     stems: null
   });
@@ -97,9 +99,15 @@ export default function BeatUploadForm() {
         return;
       }
 
+      if (type === "cleanMp3" && !isMp3File(file)) {
+        showToast("Please select a valid .mp3 file for the untagged MP3.", "error");
+        e.target.value = "";
+        return;
+      }
+
       setFiles(prev => ({ ...prev, [type]: file }));
 
-      if (type !== "stems") {
+      if (type !== "stems" && type !== "cleanMp3") {
         if (previews[type]) {
           URL.revokeObjectURL(previews[type]!);
         }
@@ -114,7 +122,7 @@ export default function BeatUploadForm() {
 
   const handleRemoveFile = (type: keyof typeof files) => {
     setFiles(prev => ({ ...prev, [type]: null }));
-    if (type !== "stems") {
+    if (type !== "stems" && type !== "cleanMp3") {
       if (previews[type]) {
         URL.revokeObjectURL(previews[type]!);
       }
@@ -139,10 +147,15 @@ export default function BeatUploadForm() {
       // 2. Upload Watermarked MP3
       const mp3Url = await uploadStorageFile("watermarked-mp3s", files.mp3, true);
 
-      // 3. Upload Clean WAV (Private)
+      // 3. Upload Optional Clean MP3 (Private)
+      const cleanMp3Url = files.cleanMp3
+        ? await uploadStorageFile("clean-mp3s", files.cleanMp3, false)
+        : null;
+
+      // 4. Upload Clean WAV (Private)
       const wavUrl = await uploadStorageFile("clean-wavs", files.wav, false);
 
-      // 4. Upload Optional Stems ZIP (Private)
+      // 5. Upload Optional Stems ZIP (Private)
       const stemsUrl = files.stems
         ? await uploadStorageFile("stems", files.stems, false)
         : null;
@@ -161,6 +174,7 @@ export default function BeatUploadForm() {
         tags: tagsArray,
         coverUrl,
         mp3Url,
+        cleanMp3Url,
         wavUrl,
         stemsUrl,
         nonExclusiveEnabled: isGiveaway ? true : toggles.nonExclusiveEnabled,
@@ -193,20 +207,20 @@ export default function BeatUploadForm() {
       {/* File Uploads */}
       <div className="space-y-4">
         <h2 className="font-syne font-semibold text-lg border-b border-border-subtle pb-2">Files</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
           
           {/* Cover Art Slot */}
-          <div className="space-y-2">
-            <label className="font-mono text-xs uppercase tracking-wider text-text-muted block">Cover Art (Square) *</label>
+          <div className="flex flex-col gap-2">
+            <label className="font-mono text-xs uppercase tracking-wider text-text-muted h-8 flex items-end leading-tight">Cover Art (Square) *</label>
             {!files.cover ? (
-              <div className="relative border border-dashed border-border-strong rounded-xl aspect-square flex flex-col items-center justify-center p-4 hover:border-border-focus transition-all group cursor-pointer bg-bg-elevated/10">
+              <div className="relative border border-dashed border-border-strong rounded-xl w-full h-44 flex flex-col items-center justify-center text-center p-3 hover:border-border-focus transition-all group cursor-pointer bg-bg-elevated/10">
                 <input type="file" accept="image/*" onChange={(e) => handleFileChange(e, "cover")} className="absolute inset-0 opacity-0 cursor-pointer z-10" required />
-                <ImageIcon className="w-8 h-8 text-text-muted group-hover:text-text-secondary transition-colors mb-2" />
-                <span className="font-syne text-xs text-text-secondary font-medium">Select Image</span>
-                <span className="font-mono text-[9px] text-text-muted mt-1 uppercase">JPG, PNG up to 5MB</span>
+                <ImageIcon className="w-7 h-7 text-text-muted group-hover:text-text-secondary transition-colors mb-2 shrink-0" />
+                <span className="font-syne text-xs text-text-secondary font-medium leading-tight">Select Image</span>
+                <span className="font-mono text-[9px] text-text-muted mt-1 uppercase leading-tight">JPG, PNG up to 5MB</span>
               </div>
             ) : (
-              <div className="relative border border-border-strong rounded-xl aspect-square overflow-hidden group bg-bg-elevated/10">
+              <div className="relative border border-border-strong rounded-xl w-full h-44 overflow-hidden group bg-bg-elevated/10">
                 <img src={previews.cover!} alt="Cover preview" className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105" />
                 <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center p-3 transition-opacity duration-200">
                   <span className="font-syne text-xs text-white font-medium text-center truncate w-full mb-3 px-2">{files.cover.name}</span>
@@ -219,105 +233,140 @@ export default function BeatUploadForm() {
           </div>
 
           {/* Watermarked MP3 Slot */}
-          <div className="space-y-2">
-            <label className="font-mono text-xs uppercase tracking-wider text-text-muted block">MP3 Preview *</label>
+          <div className="flex flex-col gap-2">
+            <label className="font-mono text-xs uppercase tracking-wider text-text-muted h-8 flex items-end leading-tight">MP3 Preview *</label>
             {!files.mp3 ? (
-              <div className="relative border border-dashed border-border-strong rounded-xl flex flex-col items-center justify-center p-6 aspect-square hover:border-border-focus transition-all group cursor-pointer bg-bg-elevated/10">
+              <div className="relative border border-dashed border-border-strong rounded-xl w-full h-44 flex flex-col items-center justify-center text-center p-3 hover:border-border-focus transition-all group cursor-pointer bg-bg-elevated/10">
                 <input type="file" accept="audio/mpeg" onChange={(e) => handleFileChange(e, "mp3")} className="absolute inset-0 opacity-0 cursor-pointer z-10" required />
-                <Music className="w-8 h-8 text-text-muted group-hover:text-text-secondary transition-colors mb-2" />
-                <span className="font-syne text-xs text-text-secondary font-medium">Select MP3</span>
-                <span className="font-mono text-[9px] text-text-muted mt-1 uppercase">MP3 format only</span>
+                <Music className="w-7 h-7 text-text-muted group-hover:text-text-secondary transition-colors mb-2 shrink-0" />
+                <span className="font-syne text-xs text-text-secondary font-medium leading-tight">Select MP3</span>
+                <span className="font-mono text-[9px] text-text-muted mt-1 uppercase leading-tight">MP3 format only</span>
               </div>
             ) : (
-              <div className="border border-border-strong rounded-xl p-5 bg-bg-elevated/20 flex flex-col justify-between aspect-square">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 bg-bg-elevated border border-border-strong rounded-lg flex items-center justify-center flex-shrink-0">
-                      <FileAudio className="w-5 h-5 text-text-primary" />
+              <div className="border border-border-strong rounded-xl w-full h-44 p-3.5 bg-bg-elevated/20 flex flex-col justify-between overflow-hidden">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 bg-bg-elevated border border-border-strong rounded-lg flex items-center justify-center flex-shrink-0">
+                      <FileAudio className="w-4 h-4 text-text-primary" />
                     </div>
                     <div className="min-w-0">
                       <p className="font-syne text-xs font-semibold text-text-primary truncate">{files.mp3.name}</p>
                       <p className="font-mono text-[10px] text-text-muted mt-0.5">{(files.mp3.size / (1024 * 1024)).toFixed(2)} MB</p>
                     </div>
                   </div>
-                  <button type="button" onClick={() => handleRemoveFile("mp3")} className="btn-icon !w-7 !h-7 text-text-muted hover:text-badge-danger-text hover:border-badge-danger-text/20 transition-colors" title="Remove File">
-                    <X className="w-4 h-4" />
+                  <button type="button" onClick={() => handleRemoveFile("mp3")} className="btn-icon !w-7 !h-7 shrink-0 text-text-muted hover:text-badge-danger-text hover:border-badge-danger-text/20 transition-colors" title="Remove File">
+                    <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
                 
                 <div className="mt-auto">
-                  <p className="font-mono text-[10px] text-text-muted mb-2 uppercase tracking-wide">Audio Preview:</p>
+                  <p className="font-mono text-[10px] text-text-muted mb-1.5 uppercase tracking-wide">Audio Preview:</p>
                   <audio src={previews.mp3!} controls className="w-full h-8 opacity-90 filter invert dark:invert-0" />
                 </div>
               </div>
             )}
           </div>
 
-          {/* Clean WAV Slot */}
-          <div className="space-y-2">
-            <label className="font-mono text-xs uppercase tracking-wider text-text-muted block">Clean WAV *</label>
-            {!files.wav ? (
-              <div className="relative border border-dashed border-border-strong rounded-xl flex flex-col items-center justify-center p-6 aspect-square hover:border-border-focus transition-all group cursor-pointer bg-bg-elevated/10">
-                <input type="file" accept="audio/wav" onChange={(e) => handleFileChange(e, "wav")} className="absolute inset-0 opacity-0 cursor-pointer z-10" required />
-                <Lock className="w-8 h-8 text-text-muted group-hover:text-text-secondary transition-colors mb-2" />
-                <span className="font-syne text-xs text-text-secondary font-medium">Select Master WAV</span>
-                <span className="font-mono text-[9px] text-text-muted mt-1 uppercase">Private & Secured</span>
+          {/* Clean MP3 Slot (Optional) */}
+          <div className="flex flex-col gap-2">
+            <label className="font-mono text-xs uppercase tracking-wider text-text-muted h-8 flex items-end leading-tight">Clean MP3 (Optional)</label>
+            {!files.cleanMp3 ? (
+              <div className="relative border border-dashed border-border-strong rounded-xl w-full h-44 flex flex-col items-center justify-center text-center p-3 hover:border-border-focus transition-all group cursor-pointer bg-bg-elevated/10">
+                <input type="file" accept=".mp3,audio/mpeg" onChange={(e) => handleFileChange(e, "cleanMp3")} className="absolute inset-0 opacity-0 cursor-pointer z-10" />
+                <FileAudio className="w-7 h-7 text-text-muted group-hover:text-text-secondary transition-colors mb-2 shrink-0" />
+                <span className="font-syne text-xs text-text-secondary font-medium leading-tight">Select Clean MP3</span>
+                <span className="font-mono text-[9px] text-text-muted mt-1 uppercase leading-tight">Untagged · Private</span>
               </div>
             ) : (
-              <div className="border border-border-strong rounded-xl p-5 bg-bg-elevated/20 flex flex-col justify-between aspect-square">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 bg-bg-elevated border border-border-strong rounded-lg flex items-center justify-center flex-shrink-0">
-                      <FileAudio className="w-5 h-5 text-text-primary" />
+              <div className="border border-border-strong rounded-xl w-full h-44 p-3.5 bg-bg-elevated/20 flex flex-col justify-between overflow-hidden">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 bg-bg-elevated border border-border-strong rounded-lg flex items-center justify-center flex-shrink-0">
+                      <FileAudio className="w-4 h-4 text-text-primary" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-syne text-xs font-semibold text-text-primary truncate">{files.cleanMp3.name}</p>
+                      <p className="font-mono text-[10px] text-text-muted mt-0.5">{(files.cleanMp3.size / (1024 * 1024)).toFixed(2)} MB</p>
+                    </div>
+                  </div>
+                  <button type="button" onClick={() => handleRemoveFile("cleanMp3")} className="btn-icon !w-7 !h-7 shrink-0 text-text-muted hover:text-badge-danger-text hover:border-badge-danger-text/20 transition-colors" title="Remove File">
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="mt-auto flex items-center gap-2 bg-badge-success-bg/10 border border-badge-success-text/20 rounded-lg px-3 py-2 text-badge-success-text">
+                  <Lock className="w-3.5 h-3.5 shrink-0" />
+                  <span className="font-syne text-[10px] uppercase font-bold tracking-wider truncate">Private Staged</span>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Clean WAV Slot */}
+          <div className="flex flex-col gap-2">
+            <label className="font-mono text-xs uppercase tracking-wider text-text-muted h-8 flex items-end leading-tight">Clean WAV *</label>
+            {!files.wav ? (
+              <div className="relative border border-dashed border-border-strong rounded-xl w-full h-44 flex flex-col items-center justify-center text-center p-3 hover:border-border-focus transition-all group cursor-pointer bg-bg-elevated/10">
+                <input type="file" accept="audio/wav" onChange={(e) => handleFileChange(e, "wav")} className="absolute inset-0 opacity-0 cursor-pointer z-10" required />
+                <Lock className="w-7 h-7 text-text-muted group-hover:text-text-secondary transition-colors mb-2 shrink-0" />
+                <span className="font-syne text-xs text-text-secondary font-medium leading-tight">Select Master WAV</span>
+                <span className="font-mono text-[9px] text-text-muted mt-1 uppercase leading-tight">Private &amp; Secured</span>
+              </div>
+            ) : (
+              <div className="border border-border-strong rounded-xl w-full h-44 p-3.5 bg-bg-elevated/20 flex flex-col justify-between overflow-hidden">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 bg-bg-elevated border border-border-strong rounded-lg flex items-center justify-center flex-shrink-0">
+                      <FileAudio className="w-4 h-4 text-text-primary" />
                     </div>
                     <div className="min-w-0">
                       <p className="font-syne text-xs font-semibold text-text-primary truncate">{files.wav.name}</p>
                       <p className="font-mono text-[10px] text-text-muted mt-0.5">{(files.wav.size / (1024 * 1024)).toFixed(2)} MB</p>
                     </div>
                   </div>
-                  <button type="button" onClick={() => handleRemoveFile("wav")} className="btn-icon !w-7 !h-7 text-text-muted hover:text-badge-danger-text hover:border-badge-danger-text/20 transition-colors" title="Remove File">
-                    <X className="w-4 h-4" />
+                  <button type="button" onClick={() => handleRemoveFile("wav")} className="btn-icon !w-7 !h-7 shrink-0 text-text-muted hover:text-badge-danger-text hover:border-badge-danger-text/20 transition-colors" title="Remove File">
+                    <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
                 
                 <div className="mt-auto flex items-center gap-2 bg-badge-success-bg/10 border border-badge-success-text/20 rounded-lg px-3 py-2 text-badge-success-text">
-                  <Lock className="w-3.5 h-3.5" />
-                  <span className="font-syne text-[10px] uppercase font-bold tracking-wider">Private Staged</span>
+                  <Lock className="w-3.5 h-3.5 shrink-0" />
+                  <span className="font-syne text-[10px] uppercase font-bold tracking-wider truncate">Private Staged</span>
                 </div>
               </div>
             )}
           </div>
 
           {/* Stems ZIP Slot (Optional) */}
-          <div className="space-y-2">
-            <label className="font-mono text-xs uppercase tracking-wider text-text-muted block">Stems (Optional)</label>
+          <div className="flex flex-col gap-2">
+            <label className="font-mono text-xs uppercase tracking-wider text-text-muted h-8 flex items-end leading-tight">Stems (Optional)</label>
             {!files.stems ? (
-              <div className="relative border border-dashed border-border-strong rounded-xl flex flex-col items-center justify-center p-6 aspect-square hover:border-border-focus transition-all group cursor-pointer bg-bg-elevated/10">
+              <div className="relative border border-dashed border-border-strong rounded-xl w-full h-44 flex flex-col items-center justify-center text-center p-3 hover:border-border-focus transition-all group cursor-pointer bg-bg-elevated/10">
                 <input type="file" accept=".zip,application/zip,application/x-zip-compressed" onChange={(e) => handleFileChange(e, "stems")} className="absolute inset-0 opacity-0 cursor-pointer z-10" />
-                <FileArchive className="w-8 h-8 text-text-muted group-hover:text-text-secondary transition-colors mb-2" />
-                <span className="font-syne text-xs text-text-secondary font-medium">Select Stems ZIP</span>
-                <span className="font-mono text-[9px] text-text-muted mt-1 uppercase text-center">Exclusive buyers only</span>
+                <FileArchive className="w-7 h-7 text-text-muted group-hover:text-text-secondary transition-colors mb-2 shrink-0" />
+                <span className="font-syne text-xs text-text-secondary font-medium leading-tight">Select Stems ZIP</span>
+                <span className="font-mono text-[9px] text-text-muted mt-1 uppercase leading-tight">Exclusive buyers only</span>
               </div>
             ) : (
-              <div className="border border-border-strong rounded-xl p-5 bg-bg-elevated/20 flex flex-col justify-between aspect-square">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 bg-bg-elevated border border-border-strong rounded-lg flex items-center justify-center flex-shrink-0">
-                      <FileArchive className="w-5 h-5 text-text-primary" />
+              <div className="border border-border-strong rounded-xl w-full h-44 p-3.5 bg-bg-elevated/20 flex flex-col justify-between overflow-hidden">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 bg-bg-elevated border border-border-strong rounded-lg flex items-center justify-center flex-shrink-0">
+                      <FileArchive className="w-4 h-4 text-text-primary" />
                     </div>
                     <div className="min-w-0">
                       <p className="font-syne text-xs font-semibold text-text-primary truncate">{files.stems.name}</p>
                       <p className="font-mono text-[10px] text-text-muted mt-0.5">{(files.stems.size / (1024 * 1024)).toFixed(2)} MB</p>
                     </div>
                   </div>
-                  <button type="button" onClick={() => handleRemoveFile("stems")} className="btn-icon !w-7 !h-7 text-text-muted hover:text-badge-danger-text hover:border-badge-danger-text/20 transition-colors" title="Remove File">
-                    <X className="w-4 h-4" />
+                  <button type="button" onClick={() => handleRemoveFile("stems")} className="btn-icon !w-7 !h-7 shrink-0 text-text-muted hover:text-badge-danger-text hover:border-badge-danger-text/20 transition-colors" title="Remove File">
+                    <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
 
                 <div className="mt-auto flex items-center gap-2 bg-badge-success-bg/10 border border-badge-success-text/20 rounded-lg px-3 py-2 text-badge-success-text">
-                  <Lock className="w-3.5 h-3.5" />
-                  <span className="font-syne text-[10px] uppercase font-bold tracking-wider">Private Staged</span>
+                  <Lock className="w-3.5 h-3.5 shrink-0" />
+                  <span className="font-syne text-[10px] uppercase font-bold tracking-wider truncate">Private Staged</span>
                 </div>
               </div>
             )}

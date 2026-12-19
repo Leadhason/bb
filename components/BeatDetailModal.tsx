@@ -1,8 +1,11 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import Link from "next/link";
 import { useStore, LicenseType } from "../context/StoreContext";
-import { X, Play, Pause, Download, ShoppingBag, Music, Disc, AlertCircle, Repeat, Repeat1, ShoppingCart } from "lucide-react";
+import type { LicenseTemplateData } from "@/lib/license-types";
+import { DEFAULT_LICENSE_TEMPLATES } from "@/lib/license-types";
+import { X, Play, Pause, Download, ShoppingBag, Music, Disc, AlertCircle, Repeat, Repeat1, ShoppingCart, ChevronDown, ChevronUp, Check } from "lucide-react";
 
 export default function BeatDetailModal() {
   const {
@@ -28,10 +31,47 @@ export default function BeatDetailModal() {
   } = useStore();
 
   const [selectedLicense, setSelectedLicense] = useState<LicenseType>("non-exclusive");
+  const [expandedTerms, setExpandedTerms] = useState<Record<string, boolean>>({});
+  const [licenseTemplates, setLicenseTemplates] = useState<
+    Record<"NON_EXCLUSIVE" | "EXCLUSIVE", { name: string; subtitle: string; usageTerms: string[] }>
+  >({
+    NON_EXCLUSIVE: DEFAULT_LICENSE_TEMPLATES.NON_EXCLUSIVE,
+    EXCLUSIVE: DEFAULT_LICENSE_TEMPLATES.EXCLUSIVE,
+  });
   const [isDraggingWaveform, setIsDraggingWaveform] = useState(false);
   const [hoverTime, setHoverTime] = useState<number | null>(null);
   const [hoverPercent, setHoverPercent] = useState<number>(0);
   const waveContainerRef = useRef<HTMLDivElement>(null);
+
+  // Fetch live license templates when modal opens
+  useEffect(() => {
+    if (!detailModalBeat) return;
+    let active = true;
+    fetch("/api/licenses")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { templates?: LicenseTemplateData[] } | null) => {
+        if (!active || !data?.templates) return;
+        setLicenseTemplates((prev) => {
+          const next = { ...prev };
+          for (const t of data.templates!) {
+            next[t.licenseType] = {
+              name: t.name,
+              subtitle: t.subtitle,
+              usageTerms: t.usageTerms,
+            };
+          }
+          return next;
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [detailModalBeat]);
+
+  const toggleTerms = (key: string) => {
+    setExpandedTerms((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
 
   // Sync selected license availability when detailModalBeat changes
   useEffect(() => {
@@ -389,99 +429,176 @@ export default function BeatDetailModal() {
             <h3 className="font-syne font-medium text-[13px] text-text-primary uppercase tracking-wider mb-3">
               Choose a license
             </h3>
-            
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {/* Non-Exclusive Option */}
-              {detailModalBeat.nonExclusiveEnabled && 
-               (detailModalBeat.nonExclusiveCap === null || (detailModalBeat.nonExclusiveSold || 0) < detailModalBeat.nonExclusiveCap) && (
-                <div 
-                  onClick={() => setSelectedLicense("non-exclusive")}
-                  className={`p-4 rounded-lg border cursor-pointer flex flex-col justify-between transition-all ${
-                    selectedLicense === "non-exclusive" 
-                      ? "border-2 border-accent bg-bg-hover" 
-                      : "border-border-default bg-transparent hover:border-border-focus"
-                  }`}
-                >
-                  <div>
-                    <div className="flex justify-between items-start mb-1">
-                      <span className="font-syne font-medium text-[14px] text-text-primary">
-                        Non-Exclusive
-                      </span>
+
+            <div className="flex flex-col gap-3">
+              {/* Non-Exclusive License Card */}
+              {detailModalBeat.nonExclusiveEnabled &&
+                (detailModalBeat.nonExclusiveCap === null ||
+                  (detailModalBeat.nonExclusiveSold || 0) < detailModalBeat.nonExclusiveCap) && (
+                  <div
+                    onClick={() => setSelectedLicense("non-exclusive")}
+                    className={`p-4 rounded-xl border cursor-pointer transition-all bg-bg-elevated/40 ${
+                      selectedLicense === "non-exclusive"
+                        ? "border-2 border-accent"
+                        : "border-border-default hover:border-border-focus"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <h4 className="font-syne font-bold text-[18px] text-text-primary leading-tight">
+                          {licenseTemplates.NON_EXCLUSIVE.name}
+                        </h4>
+                        <p className="font-mono text-[11px] text-text-muted uppercase tracking-wider mt-1">
+                          {licenseTemplates.NON_EXCLUSIVE.subtitle}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedLicense("non-exclusive");
+                        }}
+                        className={`h-10 px-4 rounded-md font-mono text-[13px] font-bold flex items-center gap-2 shrink-0 transition-all ${
+                          selectedLicense === "non-exclusive"
+                            ? "bg-accent text-accent-fg"
+                            : "bg-bg-surface border border-border-strong text-text-primary hover:border-border-focus"
+                        }`}
+                      >
+                        <ShoppingBag className="w-4 h-4" />
+                        {detailModalBeat.nonExclusivePrice === 0
+                          ? "FREE"
+                          : `$${detailModalBeat.nonExclusivePrice.toFixed(2)}`}
+                      </button>
                     </div>
-                    <p className="text-[11px] text-text-secondary mb-4 leading-snug">
-                      Perfect for streaming, YouTube, and mixtapes. Cap at 50,000 streams.
-                    </p>
-                  </div>
-                  <div>
-                    <div className="font-syne font-bold text-[20px] text-text-primary mb-2">
-                      {detailModalBeat.nonExclusivePrice === 0 ? (
-                        <span className="text-success-text">FREE</span>
-                      ) : (
-                        `$${detailModalBeat.nonExclusivePrice.toFixed(2)}`
-                      )}
-                    </div>
-                    <button 
+
+                    <button
+                      type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        setSelectedLicense("non-exclusive");
+                        toggleTerms("NON_EXCLUSIVE");
                       }}
-                      className={`w-full py-1.5 text-[11px] font-syne uppercase rounded-md transition-all ${
-                        selectedLicense === "non-exclusive"
-                          ? "btn-primary"
-                          : "btn-secondary"
-                      }`}
+                      className="mt-3 flex items-center gap-1.5 text-[12px] text-text-secondary hover:text-text-primary transition-colors"
                     >
-                      {selectedLicense === "non-exclusive" ? "Selected" : "Select"}
+                      {expandedTerms.NON_EXCLUSIVE ? (
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      )}
+                      Show usage terms
                     </button>
-                  </div>
-                </div>
-              )}
 
-              {/* Exclusive Option */}
+                    {expandedTerms.NON_EXCLUSIVE && (
+                      <ul className="mt-3 pt-3 border-t border-border-subtle space-y-1.5">
+                        {licenseTemplates.NON_EXCLUSIVE.usageTerms.map((term, idx) => (
+                          <li
+                            key={idx}
+                            className="flex items-start gap-2 text-[12px] text-text-secondary"
+                          >
+                            <Check className="w-3.5 h-3.5 text-text-primary shrink-0 mt-0.5" />
+                            <span>{term}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+
+              {/* Exclusive License Card */}
               {detailModalBeat.exclusiveEnabled && (
-                <div 
+                <div
                   onClick={() => setSelectedLicense("exclusive")}
-                  className={`p-4 rounded-lg border cursor-pointer flex flex-col justify-between transition-all ${
-                    selectedLicense === "exclusive" 
-                      ? "border-2 border-accent bg-bg-hover" 
-                      : "border-border-default bg-transparent hover:border-border-focus"
+                  className={`p-4 rounded-xl border cursor-pointer transition-all bg-bg-elevated/40 ${
+                    selectedLicense === "exclusive"
+                      ? "border-2 border-accent"
+                      : "border-border-default hover:border-border-focus"
                   }`}
                 >
-                  <div>
-                    <div className="flex justify-between items-start mb-1">
-                      <span className="font-syne font-medium text-[14px] text-text-primary">
-                        Exclusive Ownership
-                      </span>
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <h4 className="font-syne font-bold text-[18px] text-text-primary leading-tight">
+                        {licenseTemplates.EXCLUSIVE.name}
+                      </h4>
+                      <p className="font-mono text-[11px] text-text-muted uppercase tracking-wider mt-1">
+                        {licenseTemplates.EXCLUSIVE.subtitle}
+                      </p>
+                      {(detailModalBeat.nonExclusiveSold ?? 0) > 0 && (
+                        <span className="font-mono text-[10px] text-text-muted block mt-1">
+                          {detailModalBeat.nonExclusiveSold} non-exclusive sold already
+                        </span>
+                      )}
                     </div>
-                    <p className="text-[11px] text-text-secondary mb-3 leading-snug">
-                      Uncapped usage, sole contract ownership. Beat removed from store forever.
-                    </p>
-                  </div>
-                  <div>
-                    <div className="font-syne font-bold text-[20px] text-text-primary">
-                      ${detailModalBeat.exclusivePrice.toFixed(2)}
-                    </div>
-                    {(detailModalBeat.nonExclusiveSold ?? 0) > 0 && (
-                      <span className="font-mono text-[9px] text-success-text block mb-2 mt-0.5">
-                        {detailModalBeat.nonExclusiveSold} non-exclusive sold already
-                      </span>
-                    )}
-                    <button 
+                    <button
+                      type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         setSelectedLicense("exclusive");
                       }}
-                      className={`w-full py-1.5 text-[11px] font-syne uppercase rounded-md transition-all ${
+                      className={`h-10 px-4 rounded-md font-mono text-[13px] font-bold flex items-center gap-2 shrink-0 transition-all ${
                         selectedLicense === "exclusive"
-                          ? "btn-primary"
-                          : "btn-secondary"
+                          ? "bg-accent text-accent-fg"
+                          : "bg-bg-surface border border-border-strong text-text-primary hover:border-border-focus"
                       }`}
                     >
-                      {selectedLicense === "exclusive" ? "Selected" : "Select"}
+                      <ShoppingBag className="w-4 h-4" />
+                      ${detailModalBeat.exclusivePrice.toFixed(2)}
                     </button>
                   </div>
+
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleTerms("EXCLUSIVE");
+                    }}
+                    className="mt-3 flex items-center gap-1.5 text-[12px] text-text-secondary hover:text-text-primary transition-colors"
+                  >
+                    {expandedTerms.EXCLUSIVE ? (
+                      <ChevronUp className="w-3.5 h-3.5" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    )}
+                    Show usage terms
+                  </button>
+
+                  {expandedTerms.EXCLUSIVE && (
+                    <ul className="mt-3 pt-3 border-t border-border-subtle space-y-1.5">
+                      {licenseTemplates.EXCLUSIVE.usageTerms.map((term, idx) => (
+                        <li
+                          key={idx}
+                          className="flex items-start gap-2 text-[12px] text-text-secondary"
+                        >
+                          <Check className="w-3.5 h-3.5 text-text-primary shrink-0 mt-0.5" />
+                          <span>{term}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               )}
+
+              {/* Make Me An Offer Card */}
+              <div className="p-4 rounded-xl border border-border-default bg-bg-elevated/40">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <h4 className="font-syne font-bold text-[18px] text-text-primary leading-tight">
+                      Make Me An Offer
+                    </h4>
+                    <p className="font-mono text-[11px] text-text-muted uppercase tracking-wider mt-1">
+                      NEGOTIATE
+                    </p>
+                  </div>
+                  <Link
+                    href="/contact"
+                    onClick={() => setDetailModalBeat(null)}
+                    className="btn-primary h-10 px-4 text-[11px] font-syne font-bold uppercase tracking-wider flex items-center justify-center shrink-0"
+                  >
+                    Make An Offer
+                  </Link>
+                </div>
+                <p className="text-[12px] text-text-secondary mt-2.5 leading-snug">
+                  Want to negotiate custom terms or pricing? Reach out directly to discuss an agreement.
+                </p>
+              </div>
             </div>
           </div>
         )}

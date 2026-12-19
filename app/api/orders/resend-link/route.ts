@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { resend } from "@/lib/resend";
+import { resend, RESEND_FROM_EMAIL } from "@/lib/resend";
+import { fetchAgreementPdfBuffer } from "@/lib/licenses";
 
 export async function POST(req: NextRequest) {
   try {
@@ -63,33 +64,55 @@ export async function POST(req: NextRequest) {
       const protocol = req.headers.get("x-forwarded-proto") || "http";
       const appUrl = process.env.NEXT_PUBLIC_APP_URL || `${protocol}://${host}`;
       const downloadUrl = `${appUrl}/api/orders/${order.reference}/download`;
+      const mp3DownloadUrl = order.beat.cleanMp3Url
+        ? `${appUrl}/api/orders/${order.reference}/download?file=mp3`
+        : null;
       const stemsDownloadUrl =
         order.licenseType === "EXCLUSIVE" && order.beat.stemsUrl
           ? `${appUrl}/api/orders/${order.reference}/download?file=stems`
           : null;
+      const agreementDownloadUrl = order.agreementUrl
+        ? `${appUrl}/api/orders/${order.reference}/download?file=agreement`
+        : null;
+      const agreementAttachment = await fetchAgreementPdfBuffer(
+        order.agreementUrl,
+        order.beat.title,
+        order.licenseType
+      );
       const remainingAttempts = 3 - order.downloadAttempts;
       const licenseText = order.licenseType === "EXCLUSIVE" ? "Exclusive" : "Non-Exclusive";
 
       try {
         await resend.emails.send({
-          from: "Beat Store <noreply@yourbeats.com>",
+          from: RESEND_FROM_EMAIL,
           to: cleanEmail,
           subject: `New download link — ${order.beat.title}`,
+          ...(agreementAttachment ? { attachments: [agreementAttachment] } : {}),
           html: `
             <div style="background:#0a0a0a;padding:40px 24px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;">
               <div style="max-width:480px;margin:0 auto;background:#111111;border-radius:8px;padding:32px;border:1px solid #1e1e1e;">
                 <p style="font-size:13px;font-weight:700;color:#ffffff;letter-spacing:0.12em;margin:0 0 28px;">BLINGSBEATS</p>
                 <h2 style="font-size:22px;font-weight:700;color:#ffffff;margin:0 0 16px;">Here's your new link.</h2>
                 <p style="font-size:14px;color:#888888;line-height:1.65;margin:0 0 24px;">
-                  We have regenerated the download link for <strong>${order.beat.title}</strong> (${licenseText} License).
+                  We have regenerated the download link for <strong>${order.beat.title}</strong> (${licenseText} License).${agreementAttachment ? " Your license agreement PDF is attached." : ""}
                 </p>
                 <div style="margin:0 0 28px;text-align:center;">
                   <a href="${downloadUrl}" style="background:#ffffff;color:#000000;padding:12px 24px;border-radius:4px;font-weight:600;text-decoration:none;display:inline-block;font-size:14px;">
                     Download ${order.beat.title} (WAV)
                   </a>
                   ${
+                    mp3DownloadUrl
+                      ? `<div style="margin-top:12px;"><a href="${mp3DownloadUrl}" style="background:transparent;color:#ffffff;border:1px solid #2a2a2a;padding:10px 20px;border-radius:4px;font-weight:600;text-decoration:none;display:inline-block;font-size:13px;">Download Clean MP3</a></div>`
+                      : ""
+                  }
+                  ${
                     stemsDownloadUrl
                       ? `<div style="margin-top:12px;"><a href="${stemsDownloadUrl}" style="background:transparent;color:#ffffff;border:1px solid #2a2a2a;padding:10px 20px;border-radius:4px;font-weight:600;text-decoration:none;display:inline-block;font-size:13px;">Download Stems (ZIP)</a></div>`
+                      : ""
+                  }
+                  ${
+                    agreementDownloadUrl
+                      ? `<div style="margin-top:12px;"><a href="${agreementDownloadUrl}" style="background:transparent;color:#888888;border:1px solid #2a2a2a;padding:9px 18px;border-radius:4px;font-weight:500;text-decoration:none;display:inline-block;font-size:12px;">Download License Agreement (PDF)</a></div>`
                       : ""
                   }
                 </div>

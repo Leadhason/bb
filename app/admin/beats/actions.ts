@@ -1,9 +1,15 @@
 "use server";
 
 import prisma from "../../../lib/prisma";
+import { requireProducer } from "../../../lib/auth";
 import { revalidatePath } from "next/cache";
 
 export async function toggleBeatPublish(beatId: string, isPublished: boolean) {
+  const authResult = await requireProducer();
+  if (!authResult.success) {
+    return { success: false, error: "Unauthorized" };
+  }
+
   try {
     await prisma.beat.update({
       where: { id: beatId },
@@ -19,6 +25,11 @@ export async function toggleBeatPublish(beatId: string, isPublished: boolean) {
 }
 
 export async function deleteBeat(beatId: string) {
+  const authResult = await requireProducer();
+  if (!authResult.success) {
+    return { success: false, error: "Unauthorized" };
+  }
+
   try {
     // Check if the beat has any orders
     const orderCount = await prisma.order.count({
@@ -52,6 +63,7 @@ export async function updateBeat(
     key?: string;
     genre?: string;
     tags?: string[];
+    cleanMp3Url?: string | null;
     stemsUrl?: string | null;
     nonExclusiveEnabled?: boolean;
     nonExclusivePrice?: number;
@@ -62,6 +74,11 @@ export async function updateBeat(
   }
 ) {
   try {
+    const authResult = await requireProducer();
+    if (!authResult.success) {
+      return { success: false, error: "Unauthorized" };
+    }
+
     const beat = await prisma.beat.update({
       where: { id: beatId },
       data,
@@ -86,6 +103,11 @@ export async function updateBeat(
 }
 
 export async function deleteUnpublishedBeats() {
+  const authResult = await requireProducer();
+  if (!authResult.success) {
+    return { success: false, error: "Unauthorized" };
+  }
+
   try {
     // Find all unpublished beats with their order counts
     const unpublishedBeats = await prisma.beat.findMany({

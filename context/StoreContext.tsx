@@ -14,6 +14,7 @@ export interface Beat {
   coverUrl: string;
   coverColor?: string; // gradient colors like "from-neutral-800 to-neutral-900"
   mp3Url: string;
+  cleanMp3Url?: string | null;
   wavUrl: string;
   stemsUrl?: string | null;
   nonExclusiveEnabled: boolean;

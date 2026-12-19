@@ -661,24 +661,13 @@ Waveform: array of 60 vertical bars, each `width: 2px`, `border-radius: 1px`, he
 
 License selection section:
 - Heading: "Choose a license" (Syne 500, 14px, `var(--text-primary)`)
-- License option cards (horizontal, side-by-side if both available):
-
-**License card:**
-```
-Non-exclusive                Exclusive
-$29.99                       $199.99
-Multiple buyers allowed      One buyer only — yours forever
-N licenses already sold      12 non-excl. already sold
-[Select]                     [Select]
-```
-- Default: `border: 1px solid var(--border-default)`
-- Selected: `border: 2px solid var(--accent)`
-- Card padding: 16px, `border-radius: var(--radius-lg)`
-- License name: Syne 500, 14px
-- Price: Syne 700, 20px
-- Description: 12px `var(--text-muted)`
-- "N licenses already sold" note: DM Mono, 11px, `var(--text-muted)`, only shown on exclusive card if non-exclusive sales exist
-- Select button: secondary button, full width, becomes primary when selected
+- Three stacked monochrome cards:
+  1. **Non-Exclusive License** — subtitle from `LicenseTemplate` (`WAV & MP3`), fixed price button, collapsible **Show usage terms** accordion.
+  2. **Exclusive License** — subtitle from `LicenseTemplate` (`STEMS, WAV & MP3`), fixed price button, "N non-exclusive sold already" note (when > 0), collapsible **Show usage terms** accordion.
+  3. **Make Me An Offer** — subtitle `NEGOTIATE`, primary **Make An Offer** button linking directly to `/contact`.
+- Selected card: `border: 2px solid var(--accent)`; default: `border: 1px solid var(--border-default)`.
+- Card padding: 16px, `border-radius: var(--radius-xl)`.
+- License name: Syne 700, 18px; subtitle: Roboto Mono, 11px, uppercase, `var(--text-muted)`.
 
 Footer row:
 - Download MP3 (free) — secondary button with download icon
@@ -799,16 +788,12 @@ Both handled via Clerk's `<SignIn>` and `<SignUp>` components, but styled to mat
 
 ### 7.7 Licensing Info Page (`/licensing`)
 
-Static page. Single column, max-width 720px.
+Dynamic server-rendered page pulling live tiers and usage terms from `LicenseTemplate`. Max-width `960px`, 3-column grid on desktop:
+- **Non-Exclusive License** card (usage terms bullets + "Browse Beats" secondary CTA)
+- **Exclusive License** card (highlighted border, "Sole Ownership" badge, usage terms bullets + "Browse Beats" primary CTA)
+- **Make Me An Offer** card (`NEGOTIATE`, custom inquiry prose + "Make An Offer" primary link to `/contact`)
 
-Three section cards, one per license type. Each card:
-- License name heading (Syne 700, 20px)
-- Bullet list of what the license includes (streams allowed, commercial use, credit required, etc.)
-- Price info note: "Starting from $X.XX — set per beat"
-- CTA: "Browse beats" ghost button
-
-**Important note section** at bottom:
-Plain prose explaining what happens when exclusive is purchased after non-exclusive sales. No decorative elements — just clean typography.
+**FAQ section** at bottom covering Exclusive takedown behavior (existing Non-Exclusive holders retain rights) and automated license agreement PDF delivery.
 
 ---
 
@@ -870,11 +855,12 @@ Beat Store Admin                  (Syne 400, 11px, text-muted)
 ```
 
 Nav items in order:
-1. Dashboard icon + "Overview"
+1. Dashboard icon + "Dashboard"
 2. Music note icon + "Beats"
-3. Receipt icon + "Orders"
-4. Tag icon + "Promotions"
-5. Settings icon + "Settings"
+3. ShoppingCart icon + "Orders"
+4. FileText icon + "Licenses" (`/admin/licenses`)
+5. Tag icon + "Promotions"
+6. Settings icon + "Settings"
 
 Bottom of sidebar (pinned):
 - Theme toggle (sun/moon icon + label "Light mode" / "Dark mode", ghost nav item style)
@@ -1001,6 +987,7 @@ Sections:
 
 **1 — Files**
 - Watermarked MP3 upload zone: dashed border, `border-color: var(--border-strong)`, rounded lg. Drag-and-drop or click to browse. On upload: shows filename + filesize + remove button.
+- Clean MP3 upload zone (optional): same style. Label notes: "Optional private untagged MP3 — delivered to paying customers."
 - Clean WAV upload zone: same style. Label notes: "This file is private — only sent to paying customers."
 - Stems `.zip` upload zone (optional): same style. Accepts `.zip` archives. Label notes: "Optional private stems archive — delivered to Exclusive buyers only."
 - Cover art upload zone: smaller, square aspect ratio preview once uploaded.

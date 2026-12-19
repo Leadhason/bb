@@ -30,6 +30,23 @@ export function isZipFile(file: File): boolean {
   return !file.type || ZIP_MIME_TYPES.has(file.type) || file.type === "application/octet-stream";
 }
 
+export function isPdfFile(file: File): boolean {
+  const hasPdfExtension = file.name.toLowerCase().endsWith(".pdf");
+  if (!hasPdfExtension) return false;
+  return !file.type || file.type === "application/pdf" || file.type === "application/octet-stream";
+}
+
+export function isMp3File(file: File): boolean {
+  const hasMp3Extension = file.name.toLowerCase().endsWith(".mp3");
+  if (!hasMp3Extension) return false;
+  return (
+    !file.type ||
+    file.type === "audio/mpeg" ||
+    file.type === "audio/mp3" ||
+    file.type === "application/octet-stream"
+  );
+}
+
 export async function uploadStorageFile(
   bucket: string,
   file: File,

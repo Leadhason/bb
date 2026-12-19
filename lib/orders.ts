@@ -1,7 +1,8 @@
 import prisma from "@/lib/prisma";
-import { resend } from "@/lib/resend";
+import { resend, RESEND_FROM_EMAIL } from "@/lib/resend";
 import { clerkClient } from "@clerk/nextjs/server";
 import { getProducerClerkIds } from "@/lib/producers";
+import { fetchAgreementPdfBuffer, getLicenseTemplateByType } from "@/lib/licenses";
 import crypto from "crypto";
 
 export interface PaystackMetadataItem {
@@ -146,6 +147,8 @@ export async function fulfillPaystackOrder(params: {
       .replace("-", "_")
       .toUpperCase() as "NON_EXCLUSIVE" | "EXCLUSIVE";
     const amountUsd = Number(item.price);
+    const licenseTemplate = await getLicenseTemplateByType(licenseTypeEnum);
+    const snapshotAgreementUrl = licenseTemplate?.agreementUrl ?? null;
 
     let createdOrder = null;
     for (let attempt = 0; attempt < 5; attempt++) {
@@ -160,6 +163,7 @@ export async function fulfillPaystackOrder(params: {
             paystackReference: paystackItemRef,
             linkExpiresAt: new Date(Date.now() + 48 * 60 * 60 * 1000),
             downloadAttempts: 0,
+            agreementUrl: snapshotAgreementUrl,
           },
           include: {
             beat: true,
@@ -221,10 +225,21 @@ export async function fulfillPaystackOrder(params: {
       try {
         for (const order of createdOrders) {
           const downloadUrl = `${appUrl}/api/orders/${order.reference}/download`;
+          const mp3DownloadUrl = order.beat.cleanMp3Url
+            ? `${appUrl}/api/orders/${order.reference}/download?file=mp3`
+            : null;
           const stemsDownloadUrl =
             order.licenseType === "EXCLUSIVE" && order.beat.stemsUrl
               ? `${appUrl}/api/orders/${order.reference}/download?file=stems`
               : null;
+          const agreementDownloadUrl = order.agreementUrl
+            ? `${appUrl}/api/orders/${order.reference}/download?file=agreement`
+            : null;
+          const agreementAttachment = await fetchAgreementPdfBuffer(
+            order.agreementUrl,
+            order.beat.title,
+            order.licenseType
+          );
           const licenseText = order.licenseType === "EXCLUSIVE" ? "Exclusive" : "Non-Exclusive";
           const formattedDate = new Date(order.createdAt).toLocaleDateString("en-US", {
             year: "numeric",
@@ -232,26 +247,37 @@ export async function fulfillPaystackOrder(params: {
             day: "numeric",
           });
 
-          // Email 1: Purchase Confirmation to Customer
+          // Email 1: Purchase Confirmation to Customer (with agreement PDF attachment)
           await resend.emails.send({
-            from: "Beat Store <noreply@yourbeats.com>",
+            from: RESEND_FROM_EMAIL,
             to: email,
             subject: `Your beat is ready — ${order.beat.title}`,
+            ...(agreementAttachment ? { attachments: [agreementAttachment] } : {}),
             html: `
               <div style="background:#0a0a0a;padding:40px 24px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;">
                 <div style="max-width:480px;margin:0 auto;background:#111111;border-radius:8px;padding:32px;border:1px solid #1e1e1e;">
                   <p style="font-size:13px;font-weight:700;color:#ffffff;letter-spacing:0.12em;margin:0 0 28px;">BLINGSBEATS</p>
                   <h2 style="font-size:22px;font-weight:700;color:#ffffff;margin:0 0 16px;">You're all set.</h2>
                   <p style="font-size:14px;color:#888888;line-height:1.65;margin:0 0 24px;">
-                    Here's your download link for <strong>${order.beat.title}</strong> (${licenseText} License).
+                    Here's your download link for <strong>${order.beat.title}</strong> (${licenseText} License).${agreementAttachment ? " Your license agreement PDF is attached to this email." : ""}
                   </p>
                   <div style="margin:0 0 28px;text-align:center;">
                     <a href="${downloadUrl}" style="background:#ffffff;color:#000000;padding:12px 24px;border-radius:4px;font-weight:600;text-decoration:none;display:inline-block;font-size:14px;">
                       Download ${order.beat.title} (WAV)
                     </a>
                     ${
+                      mp3DownloadUrl
+                        ? `<div style="margin-top:12px;"><a href="${mp3DownloadUrl}" style="background:transparent;color:#ffffff;border:1px solid #2a2a2a;padding:10px 20px;border-radius:4px;font-weight:600;text-decoration:none;display:inline-block;font-size:13px;">Download Clean MP3</a></div>`
+                        : ""
+                    }
+                    ${
                       stemsDownloadUrl
                         ? `<div style="margin-top:12px;"><a href="${stemsDownloadUrl}" style="background:transparent;color:#ffffff;border:1px solid #2a2a2a;padding:10px 20px;border-radius:4px;font-weight:600;text-decoration:none;display:inline-block;font-size:13px;">Download Stems (ZIP)</a></div>`
+                        : ""
+                    }
+                    ${
+                      agreementDownloadUrl
+                        ? `<div style="margin-top:12px;"><a href="${agreementDownloadUrl}" style="background:transparent;color:#888888;border:1px solid #2a2a2a;padding:9px 18px;border-radius:4px;font-weight:500;text-decoration:none;display:inline-block;font-size:12px;">Download License Agreement (PDF)</a></div>`
                         : ""
                     }
                   </div>
@@ -330,7 +356,7 @@ export async function fulfillPaystackOrder(params: {
         const licenseTypes = createdOrders.map((o) => o.licenseType).join(", ");
 
         await resend.emails.send({
-          from: "Beat Store <noreply@yourbeats.com>",
+          from: RESEND_FROM_EMAIL,
           to: producerEmails.length === 1 ? producerEmails[0] : producerEmails,
           subject: `New sale — ${beatNames} · ${licenseTypes} · GHS ${totalAmountGhs.toFixed(2)}`,
           html: `

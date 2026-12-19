@@ -17,6 +17,7 @@ model Beat {
   tags                String[]
   coverUrl            String
   mp3Url              String
+  cleanMp3Url         String?
   wavUrl              String
   stemsUrl            String?
   nonExclusiveEnabled Boolean  @default(true)
@@ -59,6 +60,7 @@ model Order {
   paystackReference String      @unique
   downloadAttempts  Int         @default(0)
   linkExpiresAt     DateTime
+  agreementUrl      String?
   createdAt         DateTime    @default(now())
   customer          Customer    @relation(fields: [customerId], references: [id])
   beat              Beat        @relation(fields: [beatId], references: [id])
@@ -96,6 +98,20 @@ model BulkDiscountRule {
   updatedAt       DateTime @updatedAt
 
   @@map("bulk_discount_rules")
+}
+
+model LicenseTemplate {
+  id                String      @id @default(uuid())
+  licenseType       LicenseType @unique
+  name              String
+  subtitle          String
+  usageTerms        String[]    @default([])
+  agreementUrl      String?
+  agreementFileName String?
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  @@map("license_templates")
 }
 
 model Store {

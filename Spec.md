@@ -71,11 +71,17 @@ Each beat can be listed under one, two, or all three license types. The producer
 
 #### License Types
 
-| License | Description |
-|---|---|
-| **Non-Exclusive** | Multiple customers can purchase. Beat stays listed. Producer sets a price and an optional sales cap. |
-| **Exclusive** | One buyer only. Beat is removed from the storefront immediately after purchase. Producer sets a price. |
-| **Both** | Beat is listed at two price points. Exclusive purchase removes the beat from sale; existing non-exclusive holders are grandfathered and retain their rights. |
+| License | Included Files | Description |
+|---|---|---|
+| **Non-Exclusive** (`NON_EXCLUSIVE`) | WAV & MP3 (clean/untagged) + Agreement PDF | Multiple customers can purchase. Beat stays listed. Producer sets a price and an optional sales cap. |
+| **Exclusive** (`EXCLUSIVE`) | STEMS (`.zip`), WAV & MP3 (clean/untagged) + Agreement PDF | One buyer only. Fixed price instant Paystack checkout. Beat is removed from the storefront immediately after purchase. |
+| **Make Me An Offer** | Custom / Negotiated | Storefront inquiry option (`NEGOTIATE`) that links customers to `/contact` to discuss custom terms or pricing with the producer. |
+
+#### License Agreements & Usage Terms
+- The producer manages one global `LicenseTemplate` per license type (`NON_EXCLUSIVE`, `EXCLUSIVE`) at `/admin/licenses`:
+  - Display name, included-files subtitle, and usage terms bullet list (shown in the storefront's collapsible "Show usage terms" accordion and on `/licensing`).
+  - License agreement PDF stored in the private Supabase Storage bucket `license-agreements`.
+- On payment verification (and free giveaways), the active tier's `agreementUrl` path is snapshotted onto `Order.agreementUrl` so later template edits do not alter past buyers' agreements.
 
 #### Non-Exclusive Sales Cap
 - The producer can optionally set a maximum number of non-exclusive sales per beat
@@ -123,13 +129,15 @@ Each beat can be listed under one, two, or all three license types. The producer
 
 ### 4.4 Download & File Delivery
 
-#### WAV File & Stems (Purchased)
+#### Purchased Files & License Agreements
 - Clean WAV is stored in Supabase Storage (`clean-wavs` bucket) as a private (non-public) object
+- Optional Clean (untagged) MP3 is stored in Supabase Storage (`clean-mp3s` bucket) as a private (non-public) object
 - Optional Stems `.zip` is stored in Supabase Storage (`stems` bucket) as a private (non-public) object
-- Exclusive buyers receive signed URLs for both the clean WAV and stems `.zip` (when stems are uploaded); Non-Exclusive buyers receive the clean WAV only
-- Delivered via a signed URL generated server-side after payment confirmation
-- Signed URL constraints: **48-hour expiry**, **maximum 3 download attempts**
-- Download attempt count is tracked in the database per order
+- License Agreement PDFs are stored in Supabase Storage (`license-agreements` bucket) as private (non-public) objects — one global template per license type
+- **Non-Exclusive** buyers receive signed URLs for the clean WAV, clean MP3 (when uploaded), and license agreement PDF
+- **Exclusive** buyers receive signed URLs for the clean WAV, clean MP3 (when uploaded), stems `.zip` (when uploaded), and license agreement PDF
+- Audio downloads are delivered via server-side signed URLs with **48-hour expiry** and **maximum 3 download attempts** tracked in the database per order
+- License agreement PDFs are attached directly to confirmation/resend emails via Resend and accessible via `?file=agreement` without counting against the 3 audio download attempts or 48-hour expiry
 
 #### Watermarked MP3 (Free)
 - Stored in Supabase Storage
@@ -186,11 +194,15 @@ All promotions are off by default. The producer activates them from the admin da
 Access restricted to the producer only via Clerk authentication.
 
 #### Beat Management
-- Upload a new beat (cover art, watermarked MP3, clean WAV, optional stems `.zip`, metadata)
-- Edit beat details (title, BPM, key, genre, tags, artwork, stems `.zip`)
+- Upload a new beat (cover art, watermarked MP3 preview, optional clean/untagged MP3, clean WAV, optional stems `.zip`, metadata)
+- Edit beat details (title, BPM, key, genre, tags, artwork, clean MP3, stems `.zip`)
 - Configure licensing: enable/disable license types, set prices, set non-exclusive sales cap
 - Unpublish / republish a beat (hide from storefront without deleting)
 - Delete a beat
+
+#### License & Agreement Management (`/admin/licenses`)
+- Edit display name, included-files subtitle, and usage terms bullet list for `NON_EXCLUSIVE` and `EXCLUSIVE`
+- Upload, replace, preview (signed URL), and remove each license type's agreement PDF
 
 #### Order Management
 - Full order list with filters (date range, beat, license type, status)
@@ -217,8 +229,8 @@ Access restricted to the producer only via Clerk authentication.
 
 | Trigger | Recipient | Content |
 |---|---|---|
-| Successful purchase | Customer | Order confirmation, beat title, license type, amount paid, order reference, WAV download link |
-| Resend download link request | Customer | New WAV download link |
+| Successful purchase | Customer | Order confirmation, beat title, license type, amount paid, order reference, WAV/clean MP3/stems (Exclusive) download links, and license agreement PDF attached (+ download link) |
+| Resend download link request | Customer | New WAV/clean MP3/stems (Exclusive) download links and license agreement PDF attached (+ download link) |
 | New order | Producer | Notification of sale — beat title, license type, amount, customer email |
 
 ---
@@ -235,7 +247,8 @@ Access restricted to the producer only via Clerk authentication.
 | genre | String | |
 | tags | String[] | |
 | coverUrl | String | Supabase Storage URL |
-| mp3Url | String | Watermarked MP3 — public |
+| mp3Url | String | Watermarked MP3 preview — public |
+| cleanMp3Url | String | Optional untagged MP3 — private (`clean-mp3s` bucket) |
 | wavUrl | String | Clean WAV — private |
 | stemsUrl | String | Optional stems `.zip` — private (Exclusive buyers only) |
 | nonExclusiveEnabled | Boolean | |
@@ -268,7 +281,21 @@ Access restricted to the producer only via Clerk authentication.
 | paystackReference | String | For verification |
 | downloadAttempts | Integer | Default 0 |
 | linkExpiresAt | DateTime | 48hr from generation |
+| agreementUrl | String | Nullable — snapshot of tier PDF path at purchase time |
 | createdAt | DateTime | |
+
+### LicenseTemplates
+| Field | Type | Notes |
+|---|---|---|
+| id | UUID | Primary key |
+| licenseType | Enum | Unique — NON_EXCLUSIVE / EXCLUSIVE |
+| name | String | Display name on storefront & `/licensing` |
+| subtitle | String | Included-files label (e.g. `WAV & MP3`, `STEMS, WAV & MP3`) |
+| usageTerms | String[] | Bullets shown in collapsible usage terms accordion |
+| agreementUrl | String | Nullable — internal path in private `license-agreements` bucket |
+| agreementFileName | String | Nullable — original uploaded PDF filename |
+| createdAt | DateTime | |
+| updatedAt | DateTime | |
 
 ### DiscountCodes
 | Field | Type | Notes |
@@ -330,8 +357,8 @@ Access restricted to the producer only via Clerk authentication.
 2. Exclusive purchase immediately sets `exclusiveSold = true` and `published = false` on the beat
 3. Existing non-exclusive orders on an exclusively sold beat are not affected
 4. Non-exclusive sales are blocked once `nonExclusiveCap` is reached (if set)
-5. A signed WAV URL is only generated after Paystack webhook confirms payment — never before
-6. Download attempt count is incremented on every signed URL access; access is blocked after 3 attempts
+5. Signed audio URLs are only generated after Paystack confirms payment (via webhook or `/api/orders/verify` fallback) — never before
+6. Download attempt count is incremented on every signed audio URL access; audio access is blocked after 3 attempts (agreement PDFs are exempt)
 7. The resend link flow carries over the existing download attempt count — it does not reset to 0
 8. Guest orders are linked to a registered account if the customer later registers with the same email
 9. The producer's admin account is the only account with access to the admin dashboard — no other roles exist

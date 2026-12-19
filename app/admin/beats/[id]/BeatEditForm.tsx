@@ -5,8 +5,8 @@ import { updateBeat } from "../actions";
 import { useRouter } from "next/navigation";
 import { useStore } from "../../../../context/StoreContext";
 import Link from "next/link";
-import { FileArchive, Lock, X } from "lucide-react";
-import { isZipFile, uploadStorageFile } from "../../../../lib/supabase";
+import { FileArchive, FileAudio, Lock, X } from "lucide-react";
+import { isMp3File, isZipFile, uploadStorageFile } from "../../../../lib/supabase";
 
 interface SerializedBeat {
   id: string;
@@ -17,6 +17,7 @@ interface SerializedBeat {
   tags: string[];
   coverUrl: string;
   mp3Url: string;
+  cleanMp3Url?: string | null;
   wavUrl: string;
   stemsUrl?: string | null;
   nonExclusiveEnabled: boolean;
@@ -35,6 +36,10 @@ export default function BeatEditForm({ beat }: { beat: SerializedBeat }) {
   const [isLoading, setIsLoading] = useState(false);
   const [stemsFile, setStemsFile] = useState<File | null>(null);
   const [currentStemsUrl, setCurrentStemsUrl] = useState<string | null>(beat.stemsUrl || null);
+  const [cleanMp3File, setCleanMp3File] = useState<File | null>(null);
+  const [currentCleanMp3Url, setCurrentCleanMp3Url] = useState<string | null>(
+    beat.cleanMp3Url || null
+  );
 
   const [formData, setFormData] = useState({
     title: beat.title,
@@ -91,11 +96,33 @@ export default function BeatEditForm({ beat }: { beat: SerializedBeat }) {
     setCurrentStemsUrl(null);
   };
 
+  const handleCleanMp3FileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!isMp3File(file)) {
+      showToast("Please select a valid .mp3 file for the untagged MP3.", "error");
+      e.target.value = "";
+      return;
+    }
+    setCleanMp3File(file);
+  };
+
+  const handleRemoveCleanMp3 = () => {
+    setCleanMp3File(null);
+    setCurrentCleanMp3Url(null);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
 
     try {
+      let nextCleanMp3Url = currentCleanMp3Url;
+      if (cleanMp3File) {
+        showToast("Uploading clean MP3 to Supabase...", "success");
+        nextCleanMp3Url = await uploadStorageFile("clean-mp3s", cleanMp3File, false);
+      }
+
       let nextStemsUrl = currentStemsUrl;
       if (stemsFile) {
         showToast("Uploading stems archive to Supabase...", "success");
@@ -108,6 +135,7 @@ export default function BeatEditForm({ beat }: { beat: SerializedBeat }) {
         key: formData.key,
         genre: formData.genre,
         tags: formData.tags.split(",").map((t) => t.trim()).filter(Boolean),
+        cleanMp3Url: nextCleanMp3Url,
         stemsUrl: nextStemsUrl,
         nonExclusiveEnabled: formData.isGiveaway || formData.nonExclusiveEnabled,
         nonExclusivePrice: formData.isGiveaway ? 0 : parseFloat(formData.nonExclusivePrice),
@@ -226,6 +254,88 @@ export default function BeatEditForm({ beat }: { beat: SerializedBeat }) {
             placeholder="Dark, Aggressive, Melodic"
           />
         </div>
+      </div>
+
+      {/* Clean Untagged MP3 */}
+      <div className="bg-bg-surface border border-border-default rounded-xl p-6 space-y-4">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <h2 className="font-syne font-semibold text-lg text-text-primary">Clean MP3 (Untagged)</h2>
+            <p className="font-syne text-xs text-text-muted mt-1">
+              Optional private untagged MP3 delivered to Non-Exclusive and Exclusive buyers.
+            </p>
+          </div>
+          {(cleanMp3File || currentCleanMp3Url) && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] font-mono uppercase bg-badge-success-bg text-badge-success-text">
+              <Lock className="w-3 h-3" />
+              {cleanMp3File ? "New MP3 Staged" : "Clean MP3 Attached"}
+            </span>
+          )}
+        </div>
+
+        {cleanMp3File ? (
+          <div className="border border-border-strong rounded-lg p-4 bg-bg-elevated/30 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-md bg-bg-elevated border border-border-strong flex items-center justify-center flex-shrink-0">
+                <FileAudio className="w-4 h-4 text-text-primary" />
+              </div>
+              <div className="min-w-0">
+                <p className="font-syne text-sm font-medium text-text-primary truncate">{cleanMp3File.name}</p>
+                <p className="font-mono text-xs text-text-muted">{(cleanMp3File.size / (1024 * 1024)).toFixed(2)} MB</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleRemoveCleanMp3}
+              className="btn-icon text-text-muted hover:text-badge-danger-text"
+              title="Remove clean MP3"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        ) : currentCleanMp3Url ? (
+          <div className="border border-border-strong rounded-lg p-4 bg-bg-elevated/30 flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-md bg-bg-elevated border border-border-strong flex items-center justify-center flex-shrink-0">
+                <FileAudio className="w-4 h-4 text-text-primary" />
+              </div>
+              <div className="min-w-0">
+                <p className="font-mono text-xs text-text-primary truncate">{currentCleanMp3Url.split("/").pop()}</p>
+                <p className="font-syne text-xs text-text-muted">Private untagged MP3 stored in Supabase</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <label className="btn-secondary py-1.5 px-3 text-xs cursor-pointer">
+                Replace MP3
+                <input
+                  type="file"
+                  accept=".mp3,audio/mpeg"
+                  onChange={handleCleanMp3FileChange}
+                  className="hidden"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={handleRemoveCleanMp3}
+                className="btn-danger text-xs"
+              >
+                Remove
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="relative border border-dashed border-border-strong rounded-lg p-6 flex flex-col items-center justify-center hover:border-border-focus transition-colors cursor-pointer bg-bg-elevated/10">
+            <input
+              type="file"
+              accept=".mp3,audio/mpeg"
+              onChange={handleCleanMp3FileChange}
+              className="absolute inset-0 opacity-0 cursor-pointer z-10"
+            />
+            <FileAudio className="w-7 h-7 text-text-muted mb-2" />
+            <span className="font-syne text-xs text-text-secondary font-medium">Upload Clean MP3 (Optional)</span>
+            <span className="font-mono text-[10px] text-text-muted mt-1 uppercase">MP3 only · Untagged &amp; private</span>
+          </div>
+        )}
       </div>
 
       {/* Stems Archive */}
